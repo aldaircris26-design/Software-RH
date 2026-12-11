@@ -1,0 +1,136 @@
+const CLAVE = 'nomina_sesion';
+const API_BASE = `${(import.meta.env.VITE_API_URL || '').replace(/\/$/, '')}/api`;
+
+export const sesion = {
+  leer() {
+    try { return JSON.parse(localStorage.getItem(CLAVE)); } catch { return null; }
+  },
+  guardar(datos) {
+    try { localStorage.setItem(CLAVE, JSON.stringify(datos)); } catch { /* modo privado */ }
+  },
+  borrar() {
+    try { localStorage.removeItem(CLAVE); } catch { /* modo privado */ }
+  },
+};
+
+let alExpirar = () => {};
+export const onSesionExpirada = (fn) => { alExpirar = fn; };
+
+let ultimaActividad = Date.now();
+export const getUltimaActividad = () => ultimaActividad;
+
+async function request(path, { body, method = 'GET', archivo } = {}) {
+  const token = sesion.leer()?.token;
+  const headers = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+  let payload;
+  if (archivo) {
+    payload = new FormData();
+    payload.append('documento', archivo);
+  } else if (body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+    payload = JSON.stringify(body);
+  }
+
+  const res = await fetch(`${API_BASE}${path}`, { method, headers, body: payload });
+  if (res.ok && token) ultimaActividad = Date.now();
+  if (res.status === 204) return null;
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && token) alExpirar(data.error);
+  if (!res.ok) {
+    const error = new Error(data.error || `Error ${res.status}`);
+    error.errores = data.errores;
+    error.status = res.status;
+    throw error;
+  }
+  return data;
+}
+
+// Descarga un archivo binario (por ejemplo el ZIP del respaldo) con la sesión actual
+async function descargar(path, { method = 'POST' } = {}) {
+  const token = sesion.leer()?.token;
+  const res = await fetch(`${API_BASE}${path}`, { method, headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401 && token) alExpirar(data.error);
+    throw new Error(data.error || `Error ${res.status}`);
+  }
+  ultimaActividad = Date.now();
+  const nombre = res.headers.get('Content-Disposition')?.match(/filename="(.+?)"/)?.[1] ?? 'respaldo.zip';
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = Object.assign(document.createElement('a'), { href: url, download: nombre });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return { nombre, tamano: blob.size };
+}
+
+const qs = (params = {}) => {
+  const limpio = Object.fromEntries(Object.entries(params).filter(([, v]) => v !== '' && v != null));
+  const s = new URLSearchParams(limpio).toString();
+  return s ? `?${s}` : '';
+};
+
+const post = (path, body) => request(path, { method: 'POST', body });
+const patch = (path, body) => request(path, { method: 'PATCH', body });
+
+export const api = {
+  login: (correo, password) => post('/auth/login', { correo, password }),
+  me: () => request('/auth/me'),
+  logout: () => post('/auth/logout'),
+  cambiarPassword: (actual, nueva) => post('/auth/cambiar-password', { actual, nueva }),
+
+  adminUsuarios: () => request('/admin/usuarios'),
+  crearUsuario: (d) => post('/admin/usuarios', d),
+  actualizarUsuario: (id, d) => patch(`/admin/usuarios/${id}`, d),
+  restablecerPassword: (id) => post(`/admin/usuarios/${id}/restablecer`),
+  empleadosSinCuenta: () => request('/admin/usuarios/empleados-sin-cuenta'),
+  activarUsuario: (id, activo) => patch(`/admin/usuarios/${id}`, { activo }),
+  estadoIA: () => request('/admin/ia'),
+  probarIA: () => post('/admin/ia/probar'),
+  respaldos: () => request('/admin/respaldos'),
+  crearRespaldo: () => descargar('/admin/respaldos'),
+  historialSesiones: () => request('/admin/sesiones'),
+  cerrarSesionDe: (idSesion) => request(`/admin/sesiones/${idSesion}`, { method: 'DELETE' }),
+  panel: () => request('/panel'),
+  graficas: (filtros) => request(`/panel/graficas${qs(filtros)}`),
+
+  empresas: () => request('/empresas'),
+  crearEmpresa: (d) => post('/empresas', d),
+  sucursales: (id_empresa) => request(`/sucursales${qs({ id_empresa })}`),
+  crearSucursal: (d) => post('/sucursales', d),
+  departamentos: (id_empresa) => request(`/departamentos${qs({ id_empresa })}`),
+  crearDepartamento: (d) => post('/departamentos', d),
+  puestos: (id_empresa) => request(`/puestos${qs({ id_empresa })}`),
+  crearPuesto: (d) => post('/puestos', d),
+  conceptos: () => request('/conceptos'),
+  crearConcepto: (d) => post('/conceptos', d),
+
+  empleados: (filtros) => request(`/empleados${qs(filtros)}`),
+  empleado: (id) => request(`/empleados/${id}`),
+  crearEmpleado: (d) => post('/empleados', d),
+  extraerDocumento: (archivo) => request('/ia/extraer-documento', { method: 'POST', archivo }),
+
+  asistencias: (filtros) => request(`/asistencias${qs(filtros)}`),
+  resumenAsistencias: (filtros) => request(`/asistencias/resumen${qs(filtros)}`),
+  guardarAsistencia: (d) => post('/asistencias', d),
+
+  permisos: (filtros) => request(`/permisos${qs(filtros)}`),
+  saldoVacaciones: (id) => request(`/permisos/saldo/${id}`),
+  crearPermiso: (d) => post('/permisos', d),
+  resolverPermiso: (id, estado_aprobacion) => patch(`/permisos/${id}`, { estado_aprobacion }),
+
+  nominas: (filtros) => request(`/nominas${qs(filtros)}`),
+  nomina: (id) => request(`/nominas/${id}`),
+  crearNomina: (d) => post('/nominas', d),
+  guardarLinea: (id, d) => post(`/nominas/${id}/detalles`, d),
+  borrarLinea: (id, idDetalle) => request(`/nominas/${id}/detalles/${idDetalle}`, { method: 'DELETE' }),
+  generarSueldos: (id) => post(`/nominas/${id}/generar-sueldos`),
+  auditarNomina: (id) => post(`/nominas/${id}/auditar`),
+  estatusNomina: (id, estatus) => patch(`/nominas/${id}/estatus`, { estatus }),
+
+  alertas: (filtros) => request(`/alertas${qs(filtros)}`),
+  revisarAlerta: (id, revisada) => patch(`/alertas/${id}`, { revisada }),
+};

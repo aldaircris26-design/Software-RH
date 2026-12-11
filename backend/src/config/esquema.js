@@ -1,0 +1,61 @@
+import { readFile } from 'node:fs/promises';
+import { pool } from './db.js';
+
+const SQL_ESQUEMA = new URL('../../../database/schema.sql', import.meta.url);
+/*
+ * Pasos que se aplican UNA sola vez (quedan registrados en migraciones_app).
+ * 2026-12-seguridad: contraseñas nuevas para las cuentas de prueba (solo se guardan
+ * cifradas con bcrypt; las contraseñas en claro NO están en el repositorio),
+ * asegura un dueño del despacho y que la contadora atienda a todas las empresas.
+ */
+const PASOS_UNICOS = [
+  {
+    nombre: '2026-12-seguridad',
+    sql: `
+      UPDATE usuarios u SET password_hash = v.hash, password_actualizada_en = CURRENT_TIMESTAMP,
+                            debe_cambiar_password = FALSE
+      FROM (VALUES
+      ('despacho@nominadespacho.mx', '$2b$12$HnU0AVK.bsLGZD7UBpKG5e86ESfgvJibrOLoQcPKAYcHMLPxiIDq6'),
+      ('sofia.ramirez@tecnomorelia.com', '$2b$12$0bfKkbc3FX1G/Wa5846jF.AJ8ZkfhWbJE7PnpcpDkN2jedjUo4Pwm'),
+      ('admin.rh@nexosagro.com', '$2b$12$dD8XXfuJ/ay6/FILi.roju8CHamImx.7LJZaBT/nxwVR.YYcIN.fS'),
+      ('mariana.lopez@nexosagro.com', '$2b$12$HQwqVhn2ZQcKdWt0Z/m9heD2RaX63iNB3KVJPZuz.nY6gpb7olpxO')
+      ) AS v(correo, hash)
+      WHERE LOWER(u.correo) = v.correo;
+
+      INSERT INTO usuarios (id_empresa, id_empleado, correo, password_hash, rol, nombre)
+      SELECT NULL, NULL, 'despacho@nominadespacho.mx', v.hash, 'SUPER_ADMIN', 'Dueño del despacho'
+      FROM (VALUES ('$2b$12$HnU0AVK.bsLGZD7UBpKG5e86ESfgvJibrOLoQcPKAYcHMLPxiIDq6')) AS v(hash)
+      WHERE NOT EXISTS (SELECT 1 FROM usuarios WHERE LOWER(correo) = 'despacho@nominadespacho.mx');
+
+      UPDATE usuarios SET nombre = 'Dueño del despacho'
+      WHERE LOWER(correo) = 'despacho@nominadespacho.mx' AND nombre IS NULL;
+
+      INSERT INTO usuarios_empresas (id_usuario, id_empresa)
+      SELECT u.id_usuario, e.id_empresa FROM usuarios u CROSS JOIN empresas e
+      WHERE u.rol = 'CONTADOR'
+      ON CONFLICT DO NOTHING;
+    `,
+  },
+];
+
+export async function asegurarEsquema() {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(await readFile(SQL_ESQUEMA, 'utf8'));
+    for (const paso of PASOS_UNICOS) {
+      const { rowCount } = await client.query(
+        'INSERT INTO migraciones_app (nombre) VALUES ($1) ON CONFLICT DO NOTHING', [paso.nombre]);
+      if (rowCount) {
+        await client.query(paso.sql);
+        console.log(`🔧 Paso único aplicado: ${paso.nombre}`);
+      }
+    }
+    await client.query('COMMIT');
+  } catch (e) {
+    await client.query('ROLLBACK');
+    throw new Error(`No se pudo actualizar el esquema: ${e.message}`);
+  } finally {
+    client.release();
+  }
+}

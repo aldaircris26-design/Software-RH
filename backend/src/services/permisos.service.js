@@ -1,0 +1,149 @@
+import { pool } from '../config/db.js';
+
+// Días de vacaciones por antigüedad (LFT, reforma "Vacaciones Dignas" 2023)
+export function diasPorAntiguedad(anios) {
+  if (anios < 1) return 0;
+  if (anios <= 5) return 12 + (anios - 1) * 2;          // 12, 14, 16, 18, 20
+  return 22 + Math.floor((anios - 6) / 5) * 2;          // 6-10: 22, 11-15: 24, ...
+}
+
+export function diasHabiles(inicio, fin) {
+  let n = 0;
+  const d = new Date(`${inicio}T12:00:00`);
+  const f = new Date(`${fin}T12:00:00`);
+  while (d <= f) {
+    const dia = d.getDay();
+    if (dia !== 0 && dia !== 6) n++;
+    d.setDate(d.getDate() + 1);
+  }
+  return n;
+}
+
+function antiguedad(fechaIngreso, hoy = new Date()) {
+  const ingreso = new Date(`${fechaIngreso}T12:00:00`);
+  let anios = hoy.getFullYear() - ingreso.getFullYear();
+  const aniversario = new Date(ingreso);
+  aniversario.setFullYear(ingreso.getFullYear() + anios);
+  if (aniversario > hoy) { anios--; aniversario.setFullYear(aniversario.getFullYear() - 1); }
+  return { anios, ultimoAniversario: aniversario.toLocaleDateString('en-CA') };
+}
+
+export async function saldoVacaciones(idEmpleado) {
+  const { rows: [e] } = await pool.query('SELECT fecha_ingreso FROM empleados WHERE id_empleado = $1', [idEmpleado]);
+  if (!e) return null;
+  const { anios, ultimoAniversario } = antiguedad(e.fecha_ingreso);
+  const correspondientes = diasPorAntiguedad(anios);
+  const { rows } = await pool.query(`
+    SELECT fecha_inicio, fecha_fin FROM solicitudes_permisos
+    WHERE id_empleado = $1 AND tipo = 'VACACIONES' AND estado_aprobacion = 'APROBADO' AND fecha_inicio >= $2`,
+    [idEmpleado, ultimoAniversario]);
+  const usados = rows.reduce((t, r) => t + diasHabiles(r.fecha_inicio, r.fecha_fin), 0);
+  return { anios, correspondientes, usados, disponibles: Math.max(correspondientes - usados, 0) };
+}
+
+export async function listar({ estado, id_empresa, id_empleado }, alcance) {
+  const { rows } = await pool.query(`
+    SELECT s.*, e.nombres, e.primer_apellido, e.numero_empleado, e.id_empresa,
+           em.nombre_comercial AS empresa, d.id_departamento, d.nombre AS departamento
+    FROM solicitudes_permisos s
+    JOIN empleados e     ON e.id_empleado = s.id_empleado
+    JOIN empresas em     ON em.id_empresa = e.id_empresa
+    JOIN puestos p       ON p.id_puesto = e.id_puesto
+    JOIN departamentos d ON d.id_departamento = p.id_departamento
+    WHERE ($1::text IS NULL OR s.estado_aprobacion = $1)
+      AND ($2::int  IS NULL OR e.id_empresa = $2)
+      AND ($3::int  IS NULL OR s.id_empleado = $3)
+      AND ($4::int[] IS NULL OR e.id_empresa = ANY($4))
+    ORDER BY (s.estado_aprobacion = 'PENDIENTE') DESC, s.fecha_inicio DESC`,
+    [estado || null, id_empresa || null, id_empleado || null, alcance]);
+
+  // Pre-evaluación automática para las solicitudes pendientes
+  for (const r of rows) {
+    r.dias_habiles = diasHabiles(r.fecha_inicio, r.fecha_fin);
+    if (r.estado_aprobacion === 'PENDIENTE') r.evaluacion = await evaluar(r);
+  }
+  return rows;
+}
+
+async function evaluar(sol) {
+  const { rows: empalmes } = await pool.query(`
+    SELECT e.nombres, e.primer_apellido, s.fecha_inicio, s.fecha_fin, s.estado_aprobacion
+    FROM solicitudes_permisos s
+    JOIN empleados e ON e.id_empleado = s.id_empleado
+    JOIN puestos p   ON p.id_puesto = e.id_puesto
+    WHERE p.id_departamento = $1 AND s.id_empleado <> $2
+      AND s.estado_aprobacion IN ('APROBADO', 'PENDIENTE')
+      AND s.fecha_inicio <= $4 AND s.fecha_fin >= $3`,
+    [sol.id_departamento, sol.id_empleado, sol.fecha_inicio, sol.fecha_fin]);
+
+  const motivos = [];
+  let nivel = 'ok';
+
+  if (sol.tipo === 'INCAPACIDAD') {
+    motivos.push('Las incapacidades del IMSS no se rechazan: solo verifica el folio del certificado.');
+  }
+  let saldo = null;
+  if (sol.tipo === 'VACACIONES') {
+    saldo = await saldoVacaciones(sol.id_empleado);
+    if (saldo.anios < 1) {
+      nivel = 'no';
+      motivos.push('Aún no cumple un año de antigüedad, así que todavía no genera vacaciones.');
+    } else if (sol.dias_habiles > saldo.disponibles) {
+      nivel = 'no';
+      motivos.push(`Pide ${sol.dias_habiles} días hábiles y solo tiene ${saldo.disponibles} disponibles.`);
+    } else {
+      motivos.push(`Tiene ${saldo.disponibles} días disponibles (${saldo.anios} año(s) de antigüedad); usaría ${sol.dias_habiles}.`);
+    }
+  }
+  if (empalmes.length) {
+    if (nivel === 'ok') nivel = 'revisar';
+    const quienes = empalmes.map((x) => `${x.nombres} ${x.primer_apellido}`).join(', ');
+    motivos.push(`Se empalma con ${empalmes.length} persona(s) de ${sol.departamento}: ${quienes}.`);
+  } else {
+    motivos.push(`Nadie más de ${sol.departamento} está ausente en esas fechas.`);
+  }
+
+  const titulo = { ok: 'Recomendado aprobar', revisar: 'Revisar antes de aprobar', no: 'No recomendado' }[nivel];
+  return { nivel, titulo, motivos, saldo };
+}
+
+export async function crear({ id_empleado, tipo, fecha_inicio, fecha_fin }) {
+  const { rows } = await pool.query(`
+    INSERT INTO solicitudes_permisos (id_empleado, tipo, fecha_inicio, fecha_fin)
+    VALUES ($1, $2, $3, $4) RETURNING *`, [id_empleado, tipo, fecha_inicio, fecha_fin]);
+  return rows[0];
+}
+
+export async function obtener(id) {
+  const { rows } = await pool.query(`
+    SELECT s.*, e.id_empresa FROM solicitudes_permisos s
+    JOIN empleados e ON e.id_empleado = s.id_empleado WHERE s.id_solicitud = $1`, [id]);
+  return rows[0] ?? null;
+}
+
+// Al aprobar vacaciones o incapacidad, se reflejan en asistencias (días hábiles)
+export async function resolver(sol, estado) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows } = await client.query(
+      'UPDATE solicitudes_permisos SET estado_aprobacion = $2 WHERE id_solicitud = $1 RETURNING *',
+      [sol.id_solicitud, estado]);
+    if (estado === 'APROBADO' && ['VACACIONES', 'INCAPACIDAD'].includes(sol.tipo)) {
+      await client.query(`
+        INSERT INTO asistencias (id_empleado, fecha, estatus, origen)
+        SELECT $1, d::date, $4, 'MANUAL'
+        FROM generate_series($2::date, $3::date, INTERVAL '1 day') d
+        WHERE EXTRACT(ISODOW FROM d) < 6
+        ON CONFLICT (id_empleado, fecha) DO NOTHING`,
+        [sol.id_empleado, sol.fecha_inicio, sol.fecha_fin, sol.tipo]);
+    }
+    await client.query('COMMIT');
+    return rows[0];
+  } catch (e) {
+    await client.query('ROLLBACK');
+    throw e;
+  } finally {
+    client.release();
+  }
+}

@@ -1,0 +1,64 @@
+import { Routes, Route, Navigate } from 'react-router-dom';
+import { useAuth } from './context/AuthContext.jsx';
+import Layout from './components/Layout.jsx';
+import Login from './pages/Login.jsx';
+import CambioObligatorio from './pages/CambioObligatorio.jsx';
+import Panel from './pages/Panel.jsx';
+import EmpleadosPage from './pages/EmpleadosPage.jsx';
+import EmpleadoNuevo from './pages/EmpleadoNuevo.jsx';
+import EmpleadoFicha from './pages/EmpleadoFicha.jsx';
+import Catalogos from './pages/Catalogos.jsx';
+import Asistencias from './pages/Asistencias.jsx';
+import Permisos from './pages/Permisos.jsx';
+import Nominas from './pages/Nominas.jsx';
+import NominaDetalle from './pages/NominaDetalle.jsx';
+import Alertas from './pages/Alertas.jsx';
+import Usuarios from './pages/Usuarios.jsx';
+import Respaldos from './pages/Respaldos.jsx';
+import Perfil from './pages/Perfil.jsx';
+
+const STAFF = ['SUPER_ADMIN', 'CONTADOR', 'ADMIN_EMPRESA'];
+
+function Solo({ roles, children }) {
+  const { puede } = useAuth();
+  return puede(...roles) ? children : <Navigate to="/" replace />;
+}
+
+export default function App() {
+  const { usuario } = useAuth();
+
+  if (!usuario) {
+    return (
+      <Routes>
+        <Route path="*" element={<Login />} />
+      </Routes>
+    );
+  }
+
+  // Cuenta nueva o contraseña restablecida: primero debe elegir una contraseña propia
+  if (usuario.debe_cambiar_password) return <CambioObligatorio />;
+
+  const inicio = usuario.rol === 'EMPLEADO' ? `/empleados/${usuario.id_empleado}` : '/panel';
+
+  return (
+    <Routes>
+      <Route element={<Layout />}>
+        <Route path="/" element={<Navigate to={inicio} replace />} />
+        <Route path="/panel" element={<Solo roles={STAFF}><Panel /></Solo>} />
+        <Route path="/empleados" element={<Solo roles={STAFF}><EmpleadosPage /></Solo>} />
+        <Route path="/empleados/nuevo" element={<Solo roles={STAFF}><EmpleadoNuevo /></Solo>} />
+        <Route path="/empleados/:id" element={<EmpleadoFicha />} />
+        <Route path="/catalogos" element={<Solo roles={STAFF}><Catalogos /></Solo>} />
+        <Route path="/asistencias" element={<Solo roles={STAFF}><Asistencias /></Solo>} />
+        <Route path="/permisos" element={<Permisos />} />
+        <Route path="/nominas" element={<Solo roles={STAFF}><Nominas /></Solo>} />
+        <Route path="/nominas/:id" element={<Solo roles={STAFF}><NominaDetalle /></Solo>} />
+        <Route path="/alertas" element={<Solo roles={STAFF}><Alertas /></Solo>} />
+        <Route path="/usuarios" element={<Solo roles={['SUPER_ADMIN']}><Usuarios /></Solo>} />
+        <Route path="/respaldos" element={<Solo roles={['SUPER_ADMIN']}><Respaldos /></Solo>} />
+        <Route path="/perfil" element={<Perfil />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Route>
+    </Routes>
+  );
+}
