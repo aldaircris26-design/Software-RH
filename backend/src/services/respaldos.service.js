@@ -1,7 +1,5 @@
 import archiver from 'archiver';
-import { BSON } from 'mongodb';
 import { pool } from '../config/db.js';
-import { getMongoDb, nombreBaseMongo } from '../config/mongo.js';
 
 // Tablas cuyo contenido no se respalda (datos temporales o sensibles)
 const SIN_DATOS = new Set(['sesiones']);
@@ -18,7 +16,7 @@ function ordenarPorDependencias(tablas, fks) {
   while (pendientes.size) {
     const listas = [...pendientes].filter((t) =>
       !fks.some((f) => f.hija === t && f.padre !== t && pendientes.has(f.padre)));
-    const lote = listas.length ? listas : [pendientes.values().next().value]; // ciclo: se rompe
+    const lote = listas.length ? listas : [pendientes.values().next().value];
     for (const t of lote.sort()) { orden.push(t); pendientes.delete(t); }
   }
   return orden;
@@ -72,24 +70,7 @@ async function volcarPostgres(client) {
   return { sql: partes.join('\n'), tablas: orden.length, registros, conteo };
 }
 
-async function volcarMongo() {
-  const db = getMongoDb();
-  const colecciones = (await db.listCollections({}, { nameOnly: true }).toArray())
-    .map((c) => c.name).filter((n) => !n.startsWith('system.')).sort();
-  const archivos = [];
-  let documentos = 0;
-  const conteo = {};
-  for (const nombre of colecciones) {
-    const docs = await db.collection(nombre).find({}).toArray();
-    documentos += docs.length;
-    conteo[nombre] = docs.length;
-    // EJSON canónico conserva ObjectId y fechas; mongoimport lo lee con --jsonArray
-    archivos.push({ nombre: `mongodb/${nombre}.json`, contenido: BSON.EJSON.stringify(docs, { relaxed: false }, 2) });
-  }
-  return { archivos, colecciones: colecciones.length, documentos, conteo };
-}
-
-function leeme(nombreZip, pg, mongo) {
+function leeme(nombreZip, pg) {
   return `RESPALDO ADMINRHN
 =================
 Archivo: ${nombreZip}
@@ -97,17 +78,13 @@ Fecha:   ${new Date().toLocaleString('es-MX', { timeZone: 'America/Mexico_City' 
 
 Contenido
 - postgresql.sql      Datos de ${pg.tablas} tablas (${pg.registros} registros)
-- mongodb/*.json      ${mongo.colecciones} colecciones (${mongo.documentos} documentos)
-- manifiesto.json     Conteo por tabla y colección
+- manifiesto.json     Conteo por tabla
 
 Cómo restaurar
-1) PostgreSQL (el esquema lo crea el backend al arrancar):
-     psql "CADENA_DE_CONEXION" -f postgresql.sql
-   El script borra los datos actuales de esas tablas y carga los del respaldo
-   en una sola transacción: si algo falla, no se aplica nada.
-
-2) MongoDB, una vez por colección:
-     mongoimport --uri "CADENA_DE_CONEXION" --db ${nombreBaseMongo()} --collection NOMBRE --jsonArray --drop --file mongodb/NOMBRE.json
+PostgreSQL (el esquema lo crea el backend al arrancar):
+  psql "CADENA_DE_CONEXION" -f postgresql.sql
+El script borra los datos actuales de esas tablas y carga los del respaldo
+en una sola transacción: si algo falla, no se aplica nada.
 
 Este archivo contiene datos personales (CURP, RFC, NSS y salarios).
 Guárdalo en un lugar seguro y no lo compartas.
@@ -124,30 +101,27 @@ export async function generar(idUsuario) {
   const nombreZip = `respaldo-adminrhn-${fechaArchivo(ahora)}.zip`;
   const client = await pool.connect();
   try {
-    // Lectura consistente: todas las tablas se leen en el mismo instante
     await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
     const pg = await volcarPostgres(client);
     await client.query('COMMIT');
-    const mongo = await volcarMongo();
 
     const zip = archiver('zip', { zlib: { level: 9 } });
     const trozos = [];
     zip.on('data', (t) => trozos.push(t));
     const terminado = new Promise((ok, mal) => { zip.on('end', ok); zip.on('error', mal); });
     zip.append(pg.sql, { name: 'postgresql.sql' });
-    for (const a of mongo.archivos) zip.append(a.contenido, { name: a.nombre });
     zip.append(JSON.stringify({
-      generado: ahora.toISOString(), postgresql: pg.conteo, mongodb: mongo.conteo,
+      generado: ahora.toISOString(), postgresql: pg.conteo,
     }, null, 2), { name: 'manifiesto.json' });
-    zip.append(leeme(nombreZip, pg, mongo), { name: 'LEEME.txt' });
+    zip.append(leeme(nombreZip, pg), { name: 'LEEME.txt' });
     await zip.finalize();
     await terminado;
     const buffer = Buffer.concat(trozos);
 
     const { rows: [registro] } = await pool.query(`
       INSERT INTO respaldos (id_usuario, archivo, tamano_bytes, tablas, registros, colecciones, documentos, duracion_ms, estado)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'OK') RETURNING *`,
-      [idUsuario, nombreZip, buffer.length, pg.tablas, pg.registros, mongo.colecciones, mongo.documentos, Date.now() - inicio]);
+      VALUES ($1, $2, $3, $4, $5, 0, 0, $6, 'OK') RETURNING *`,
+      [idUsuario, nombreZip, buffer.length, pg.tablas, pg.registros, Date.now() - inicio]);
     return { buffer, nombreZip, registro };
   } catch (e) {
     await client.query('ROLLBACK').catch(() => {});

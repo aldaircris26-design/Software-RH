@@ -2,7 +2,6 @@ import 'dotenv/config';
 import app from './app.js';
 import { pool } from './config/db.js';
 import { asegurarEsquema } from './config/esquema.js';
-import { conectarMongo } from './config/mongo.js';
 import { cerrarVencidasTodas } from './services/sesiones.service.js';
 import { estadoIA } from './ia/cliente.js';
 
@@ -13,8 +12,6 @@ try {
   console.log('✅ Conectado a PostgreSQL');
   await asegurarEsquema();
   console.log('✅ Esquema verificado');
-  await conectarMongo();
-  console.log('✅ Conectado a MongoDB');
   const ia = estadoIA();
   console.log(ia.disponible ? `✅ IA: ${ia.proveedor} (${ia.modelo})` : 'ℹ️  IA no configurada: se usarán solo reglas');
   app.listen(PORT, () => {

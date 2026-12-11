@@ -1,15 +1,13 @@
-import { ES_ALERTA } from '../services/alertas.service.js';
 import { pool } from '../config/db.js';
-import { getMongoDb } from '../config/mongo.js';
 import { iaDisponible, pedirJSON, estadoIA } from './cliente.js';
 
 const pesos = (n) => Number(n).toLocaleString('es-MX', { style: 'currency', currency: 'MXN' });
 
 /*
- * Auditoría de nómina en dos pasos:
- *   1. Reglas en SQL (sin costo) revisan TODOS los recibos.
- *   2. Solo los hallazgos se mandan a la IA, sin nombres ni CURP, para que
- *      explique cada uno en lenguaje claro y sugiera qué hacer.
+- Auditoría de nómina en dos pasos:
+-   1. Reglas en SQL (sin costo) revisan TODOS los recibos.
+-   2. Solo los hallazgos se mandan a la IA, sin nombres ni CURP, para que
+-      explique cada uno en lenguaje claro y sugiera qué hacer.
  */
 async function aplicarReglas(n) {
   const hallazgos = [];
@@ -153,13 +151,15 @@ export async function auditarNomina(idNomina) {
   if (!n) throw Object.assign(new Error('Nómina no encontrada'), { status: 404 });
 
   const hallazgos = await aplicarReglas(n);
-
-  // Las alertas viven en MongoDB (colección bitacora_auditoria)
-  const col = getMongoDb().collection('bitacora_auditoria');
   const idN = Number(idNomina);
 
-  // No volver a levantar alertas que el contador ya revisó
-  const revisadas = await col.find({ ...ES_ALERTA, id_nomina: idN, revisada: true }, { projection: { tipo: 1, id_empleado: 1 } }).toArray();
+  // No volver a levantar alertas que el contador ya revisó (desde PostgreSQL)
+  const { rows: revisadas } = await pool.query(
+    `SELECT datos_auditoria->>'tipo' AS tipo, (datos_auditoria->>'id_empleado')::int AS id_empleado
+     FROM bitacora_auditoria
+     WHERE id_nomina = $1 AND revisada = TRUE`,
+    [idN]
+  );
   const yaRevisada = (h) => revisadas.some((r) => r.tipo === h.tipo && Number(r.id_empleado) === Number(h.id_empleado));
   const nuevos = hallazgos.filter((h) => !yaRevisada(h));
 
@@ -175,22 +175,22 @@ export async function auditarNomina(idNomina) {
     }
   }
 
-  // Reemplaza las alertas pendientes anteriores de esta nómina por las nuevas
-  await col.deleteMany({ ...ES_ALERTA, id_nomina: idN, revisada: { $ne: true } });
-  if (nuevos.length) {
-    const ahora = new Date();
-    await col.insertMany(nuevos.map((h) => ({
-      id_empresa: Number(n.id_empresa),
-      id_nomina: idN,
+  // Reemplaza las alertas pendientes anteriores de esta nómina por las nuevas en PostgreSQL
+  await pool.query('DELETE FROM bitacora_auditoria WHERE id_nomina = $1 AND revisada = FALSE', [idN]);
+  for (const h of nuevos) {
+    const payload = {
       id_empleado: h.id_empleado ? Number(h.id_empleado) : null,
       tipo: h.tipo,
       severidad: h.severidad,
       descripcion: h.descripcion,
       datos: h.datos ?? {},
       origen: h.origen ?? 'REGLA',
-      revisada: false,
-      fecha_creacion: ahora,
-    })));
+    };
+    await pool.query(
+      `INSERT INTO bitacora_auditoria (id_empresa, id_nomina, revisada, datos_auditoria)
+       VALUES ($1, $2, FALSE, $3::jsonb)`,
+      [Number(n.id_empresa), idN, JSON.stringify(payload)]
+    );
   }
 
   const { rows: [conteo] } = await pool.query(

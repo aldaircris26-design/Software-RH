@@ -1,5 +1,4 @@
 import { pool } from '../config/db.js';
-import { getMongoDb } from '../config/mongo.js';
 
 export async function listar({ q, id_empresa, estatus }, alcance) {
   const { rows } = await pool.query(`
@@ -43,9 +42,6 @@ export async function obtenerFicha(id) {
     WHERE e.id_empleado = $1`, [id]);
   if (!rows[0]) return null;
 
-  const dbMongo = getMongoDb();
-  const idNum = Number(id);
-
   const [contrato, asistencias, permisos, expedientes, evaluaciones] = await Promise.all([
     pool.query(`SELECT *, (fecha_fin < CURRENT_DATE) AS vencido FROM contratos
                 WHERE id_empleado = $1 ORDER BY fecha_inicio DESC LIMIT 1`, [id]),
@@ -53,8 +49,12 @@ export async function obtenerFicha(id) {
                 ORDER BY fecha DESC LIMIT 10`, [id]),
     pool.query(`SELECT * FROM solicitudes_permisos WHERE id_empleado = $1
                 ORDER BY fecha_inicio DESC`, [id]),
-    dbMongo.collection('expedientes_digitales').find({ id_empleado: idNum }).sort({ _id: -1 }).limit(50).toArray(),
-    dbMongo.collection('evaluaciones_desempeno').find({ id_empleado: idNum }).sort({ _id: -1 }).limit(50).toArray(),
+    pool.query(`SELECT id, id_empresa, id_empleado, datos_documento, creado_en
+                FROM expedientes_digitales WHERE id_empleado = $1
+                ORDER BY id DESC LIMIT 50`, [id]),
+    pool.query(`SELECT id, id_empresa, id_empleado, datos_evaluacion, creado_en
+                FROM evaluaciones_desempeno WHERE id_empleado = $1
+                ORDER BY id DESC LIMIT 50`, [id]),
   ]);
 
   return {
@@ -62,8 +62,8 @@ export async function obtenerFicha(id) {
     contrato: contrato.rows[0] ?? null,
     asistencias: asistencias.rows,
     permisos: permisos.rows,
-    expedientes_digitales: expedientes,
-    evaluaciones_desempeno: evaluaciones,
+    expedientes_digitales: expedientes.rows.map((r) => ({ _id: String(r.id), id: r.id, ...r.datos_documento, creado_en: r.creado_en })),
+    evaluaciones_desempeno: evaluaciones.rows.map((r) => ({ _id: String(r.id), id: r.id, ...r.datos_evaluacion, creado_en: r.creado_en })),
   };
 }
 

@@ -1,15 +1,8 @@
-import { ObjectId } from 'mongodb';
 import { pool } from '../config/db.js';
-import { getMongoDb } from '../config/mongo.js';
 
 const ORDEN = { ALTA: 1, MEDIA: 2, BAJA: 3 };
-export const coleccion = () => getMongoDb().collection('bitacora_auditoria');
 
-// La colección también guarda otros registros de la bitácora; solo son alertas
-// los documentos con tipo y una severidad válida
-export const ES_ALERTA = { tipo: { $type: 'string' }, severidad: { $in: ['ALTA', 'MEDIA', 'BAJA'] } };
-
-// Agrega nombres de empresa, periodo y empleado (viven en PostgreSQL) y ordena por severidad
+// Agrega nombres de empresa, periodo y empleado y ordena por severidad
 export async function enriquecer(docs) {
   if (!docs.length) return [];
   const ids = (campo) => [...new Set(docs.map((d) => Number(d[campo])).filter(Number.isInteger))];
@@ -23,17 +16,19 @@ export async function enriquecer(docs) {
   const mP = new Map(empleados.rows.map((r) => [r.id_empleado, r]));
 
   return docs
-    .map(({ _id, ...a }) => {
+    .map((row) => {
+      const a = { ...(row.datos_auditoria || {}), ...row };
       const p = mP.get(Number(a.id_empleado));
       return {
         ...a,
-        id_alerta: a.id_alerta ?? _id.toString(),
+        id_alerta: String(row.id),
         empresa: mE.get(Number(a.id_empresa)) ?? null,
         periodo_nombre: mN.get(Number(a.id_nomina)) ?? null,
         nombres: p?.nombres ?? null,
         primer_apellido: p?.primer_apellido ?? null,
         revisada: Boolean(a.revisada),
         origen: a.origen ?? 'REGLA',
+        fecha_creacion: row.creado_en,
       };
     })
     .sort((a, b) => Number(a.revisada) - Number(b.revisada)
@@ -42,37 +37,80 @@ export async function enriquecer(docs) {
 }
 
 export async function listar({ revisada, id_empresa, id_nomina }, alcance) {
-  const filtro = { ...ES_ALERTA };
-  if (revisada === 'true' || revisada === true) filtro.revisada = true;
-  else if (revisada === 'false' || revisada === false) filtro.revisada = { $ne: true };
-  if (id_nomina) filtro.id_nomina = Number(id_nomina);
-  if (id_empresa) filtro.id_empresa = Number(id_empresa);
-  if (alcance) filtro.id_empresa = id_empresa && alcance.includes(Number(id_empresa)) ? Number(id_empresa) : { $in: alcance };
-  return enriquecer(await coleccion().find(filtro).limit(500).toArray());
+  const cond = [];
+  const params = [];
+
+  if (revisada === 'true' || revisada === true) {
+    cond.push('revisada = TRUE');
+  } else if (revisada === 'false' || revisada === false) {
+    cond.push('revisada = FALSE');
+  }
+
+  if (id_nomina) {
+    params.push(Number(id_nomina));
+    cond.push(`id_nomina = $${params.length}`);
+  }
+
+  if (alcance) {
+    if (id_empresa && alcance.includes(Number(id_empresa))) {
+      params.push(Number(id_empresa));
+      cond.push(`id_empresa = $${params.length}`);
+    } else {
+      params.push(alcance);
+      cond.push(`id_empresa = ANY($${params.length})`);
+    }
+  } else if (id_empresa) {
+    params.push(Number(id_empresa));
+    cond.push(`id_empresa = $${params.length}`);
+  }
+
+  const where = cond.length ? `WHERE ${cond.join(' AND ')}` : '';
+  const { rows } = await pool.query(`SELECT * FROM bitacora_auditoria ${where} LIMIT 500`, params);
+  return enriquecer(rows);
 }
 
 // Conteo de pendientes agrupado por un campo (id_empresa o id_nomina)
 export async function pendientesPor(campo, ids, { severidad } = {}) {
-  const filtro = { ...ES_ALERTA, revisada: { $ne: true }, [campo]: { $in: ids.map(Number) } };
-  if (severidad) filtro.severidad = severidad;
-  const grupos = await coleccion().aggregate([
-    { $match: filtro },
-    { $group: { _id: `$${campo}`, n: { $sum: 1 } } },
-  ]).toArray();
-  return new Map(grupos.map((g) => [Number(g._id), g.n]));
+  const permitidos = new Set(['id_empresa', 'id_nomina']);
+  if (!permitidos.has(campo)) throw new Error('Campo de agrupación inválido');
+
+  const params = [ids.map(Number)];
+  let extra = '';
+  if (severidad) {
+    params.push(severidad);
+    extra = `AND datos_auditoria->>'severidad' = $2`;
+  }
+
+  const { rows } = await pool.query(
+    `SELECT ${campo} AS clave, COUNT(*)::int AS n
+     FROM bitacora_auditoria
+     WHERE revisada = FALSE AND ${campo} = ANY($1) ${extra}
+     GROUP BY ${campo}`,
+    params
+  );
+  return new Map(rows.map((g) => [Number(g.clave), g.n]));
 }
 
 export async function buscar(id) {
-  const filtro = ObjectId.isValid(id) && String(id).length === 24
-    ? { ...ES_ALERTA, _id: new ObjectId(id) }
-    : { ...ES_ALERTA, id_alerta: Number.isNaN(Number(id)) ? id : Number(id) };
-  return coleccion().findOne(filtro);
+  const numId = Number(id);
+  if (Number.isNaN(numId)) return null;
+  const { rows } = await pool.query('SELECT * FROM bitacora_auditoria WHERE id = $1', [numId]);
+  return rows[0] || null;
 }
 
 export async function marcar(doc, revisada, idUsuario) {
-  await coleccion().updateOne({ _id: doc._id }, {
-    $set: { revisada, revisada_por: revisada ? idUsuario : null, revisada_en: revisada ? new Date() : null },
-  });
-  const [r] = await enriquecer([{ ...doc, revisada }]);
+  const nuevoJson = {
+    ...(doc.datos_auditoria || {}),
+    revisada_por: revisada ? idUsuario : null,
+    revisada_en: revisada ? new Date().toISOString() : null,
+  };
+  const { rows } = await pool.query(
+    `UPDATE bitacora_auditoria
+     SET revisada = $1, datos_auditoria = $2::jsonb
+     WHERE id = $3
+     RETURNING *`,
+    [Boolean(revisada), JSON.stringify(nuevoJson), doc.id]
+  );
+  const [r] = await enriquecer([rows[0]]);
   return r;
 }

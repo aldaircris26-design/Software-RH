@@ -19,7 +19,7 @@ export default function AlertaItem({ alerta: a, puedeRevisar, onCambio, extra })
     try { await api.revisarAlerta(a.id_alerta, !a.revisada); onCambio?.(); } finally { setGuardando(false); }
   }
   return (
-    <article className={`alerta sev-${(a.severidad ?? '').toLowerCase()} ${a.revisada ? 'revisada' : ''}`}>
+    <article className={`alerta sev-${a.severidad.toLowerCase()} ${a.revisada ? 'revisada' : ''}`}>
       <div className="alerta-head">
         <Badge tono={TONO[a.severidad]}>{a.severidad}</Badge>
         <strong>{TIPOS[a.tipo]}</strong>

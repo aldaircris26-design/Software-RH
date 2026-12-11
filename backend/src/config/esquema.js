@@ -1,8 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { pool } from './db.js';
 
-const SQL_ESQUEMA = new URL('./esquema.sql', import.meta.url);
-
+const SQL_ESQUEMA = new URL('../../../database/schema.sql', import.meta.url);
 /*
  * Pasos que se aplican UNA sola vez (quedan registrados en migraciones_app).
  * 2026-12-seguridad: contraseñas nuevas para las cuentas de prueba (solo se guardan
