@@ -45,7 +45,7 @@ export default function Respaldos() {
       <header className="page-head">
         <div>
           <h1>Respaldos</h1>
-          <p className="sub">Copia de seguridad de PostgreSQL y MongoDB en un solo archivo</p>
+          <p className="sub">Copia de seguridad completa de la base de datos PostgreSQL</p>
         </div>
       </header>
 
@@ -53,7 +53,7 @@ export default function Respaldos() {
         <div>
           <h2 style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 2 }}><DatabaseBackup size={20} /> Crear respaldo ahora</h2>
           <p>
-            Se descarga un ZIP con todas las tablas de PostgreSQL (archivo SQL), todas las colecciones de MongoDB (JSON)
+            Se descarga un ZIP con todas las tablas y registros JSONB de PostgreSQL (archivo SQL), un manifiesto de conteo
             y un LEEME con los pasos para restaurar. Las sesiones activas no se incluyen.
           </p>
           {historial && <EstadoUltimo ultimo={ultimoOk} />}
@@ -76,7 +76,7 @@ export default function Respaldos() {
         ) : (
           <div className="table-wrap">
             <table className="compact">
-              <thead><tr><th>Fecha</th><th>Hecho por</th><th>Archivo</th><th className="num">PostgreSQL</th><th className="num">MongoDB</th><th className="num">Tamaño</th><th className="num">Tiempo</th><th>Estado</th></tr></thead>
+              <thead><tr><th>Fecha</th><th>Hecho por</th><th>Archivo</th><th className="num">PostgreSQL</th><th className="num">Tamaño</th><th className="num">Tiempo</th><th>Estado</th></tr></thead>
               <tbody>
                 {historial?.map((r) => (
                   <tr key={r.id_respaldo}>
@@ -84,7 +84,6 @@ export default function Respaldos() {
                     <td>{r.usuario ?? '—'}</td>
                     <td><small>{r.archivo}</small></td>
                     <td className="num">{r.estado === 'OK' ? <>{r.registros} reg.<small className="block">{r.tablas} tablas</small></> : '—'}</td>
-                    <td className="num">{r.estado === 'OK' ? <>{r.documentos} doc.<small className="block">{r.colecciones} colecciones</small></> : '—'}</td>
                     <td className="num">{tamano(r.tamano_bytes)}</td>
                     <td className="num">{r.duracion_ms == null ? '—' : r.duracion_ms < 100 ? 'menos de 0.1 s' : `${(r.duracion_ms / 1000).toFixed(1)} s`}</td>
                     <td>{r.estado === 'OK' ? <Badge>OK</Badge> : <span title={r.error}><Badge>ERROR</Badge></span>}</td>
