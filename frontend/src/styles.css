@@ -584,6 +584,30 @@ tr.inactivo td { color: var(--tinta-3); }
 .panel-inventario .stat:hover { background: var(--hoja-2); }
 
 
+
+/* ---------- Portal del empleado ---------- */
+.vacaciones h2 { display: flex; align-items: center; gap: 8px; }
+.vacaciones h2 svg { color: var(--sello); }
+.vac-grande { margin: 4px 0 6px; color: var(--tinta-2); font-size: 1rem; }
+.vac-grande strong { font-family: var(--mono); font-size: 2.6rem; font-weight: 500; color: var(--sello); letter-spacing: -0.03em; margin-right: 6px; }
+.vac-barra { display: flex; height: 12px; margin: 16px 0 8px; background: var(--hundido-2); border-radius: 6px; overflow: hidden; gap: 2px; }
+.vac-barra span { height: 100%; }
+.vac-barra .usados { background: var(--tinta-3); }
+.vac-barra .pendientes { background: var(--ambar); }
+.vac-leyenda { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 0; margin: 0 0 14px; font-size: 0.8rem; color: var(--tinta-2); }
+.vac-leyenda li { display: inline-flex; align-items: center; gap: 6px; }
+.vac-leyenda i { width: 10px; height: 10px; border-radius: 3px; background: var(--hundido-2); border: 1px solid var(--linea); }
+.vac-leyenda i.usados { background: var(--tinta-3); border: 0; }
+.vac-leyenda i.pendientes { background: var(--ambar); border: 0; }
+.vac-datos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--linea); border: 1px solid var(--linea); border-radius: var(--r); overflow: hidden; }
+.vac-datos div { background: var(--hundido); padding: 10px 12px; }
+.vac-datos span { display: block; font-size: 0.74rem; color: var(--tinta-3); }
+.vac-datos strong { font-size: 0.88rem; font-weight: 600; }
+.lista-recibos { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.lista-recibos li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--linea); border-radius: var(--r); background: var(--hundido); font-size: 0.88rem; }
+.lista-recibos li > span:first-child { flex: 1; min-width: 0; }
+.lista-recibos .num { font-weight: 500; }
+
 /* ---------- Tema claro (botón sol/luna en la barra superior) ---------- */
 :root[data-theme='claro'] {
   color-scheme: light;
@@ -695,5 +719,7 @@ tr.inactivo td { color: var(--tinta-3); }
   .patron-barra { grid-column: 1 / -1; grid-row: 2; }
   .conteo-lista { grid-template-columns: 1fr; }
   .panel-inventario { grid-template-columns: 1fr 1fr; }
+  .vac-datos { grid-template-columns: 1fr; }
+  .lista-recibos li { flex-wrap: wrap; }
   .terminal { font-size: 0.72rem; }
 }

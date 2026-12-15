@@ -20,6 +20,7 @@ import Inventario from './pages/Inventario.jsx';
 import Conteos from './pages/Conteos.jsx';
 import ConteoDetalle from './pages/ConteoDetalle.jsx';
 import Faltantes from './pages/Faltantes.jsx';
+import MiPortal from './pages/MiPortal.jsx';
 
 const STAFF = ['SUPER_ADMIN', 'CONTADOR', 'ADMIN_EMPRESA'];
 const INVENTARIO = ['SUPER_ADMIN', 'ADMIN_EMPRESA', 'ALMACEN'];
@@ -44,7 +45,7 @@ export default function App() {
   // Cuenta nueva o contraseña restablecida: primero debe elegir una contraseña propia
   if (usuario.debe_cambiar_password) return <CambioObligatorio />;
 
-  const inicio = usuario.rol === 'EMPLEADO' ? `/empleados/${usuario.id_empleado}`
+  const inicio = usuario.rol === 'EMPLEADO' ? '/mi-portal'
     : usuario.rol === 'ALMACEN' ? '/inventario' : '/panel';
 
   return (
@@ -67,6 +68,7 @@ export default function App() {
         <Route path="/inventario/conteos" element={<Solo roles={INVENTARIO}><Conteos /></Solo>} />
         <Route path="/inventario/conteos/:id" element={<Solo roles={INVENTARIO}><ConteoDetalle /></Solo>} />
         <Route path="/inventario/faltantes" element={<Solo roles={DIRECCION}><Faltantes /></Solo>} />
+        <Route path="/mi-portal" element={usuario.id_empleado ? <MiPortal /> : <Navigate to={inicio} replace />} />
         <Route path="/perfil" element={<Perfil />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

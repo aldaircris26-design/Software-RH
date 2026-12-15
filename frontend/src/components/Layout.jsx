@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, Users, CalendarCheck, CalendarClock, Banknote, Sparkles, FolderTree,
-  ShieldCheck, DatabaseBackup, LogOut, IdCard, X, Info, ShieldAlert, Boxes, ClipboardCheck, SearchCheck,
+  ShieldCheck, DatabaseBackup, LogOut, IdCard, X, Info, ShieldAlert, Boxes, ClipboardCheck, SearchCheck, Palmtree,
 } from 'lucide-react';
 import { useAuth, ROLES } from '../context/AuthContext.jsx';
 import { api } from '../services/api.js';
@@ -69,12 +69,16 @@ export default function Layout() {
     return () => obs.disconnect();
   }, []);
 
+  // Portal personal para quien tiene un empleado ligado (empleado, almacén, RH…)
+  const portal = usuario.id_empleado ? [{ to: '/mi-portal', label: 'Mi portal', titulo: 'Mi portal', icono: Palmtree }] : [];
   const grupos = esEmpleado
     ? [[
+        ...portal,
         { to: `/empleados/${usuario.id_empleado}`, label: 'Mi ficha', icono: IdCard },
         { to: '/permisos', label: 'Permisos', titulo: 'Mis permisos', icono: CalendarClock },
       ]]
-    : GRUPOS.map((g) => g.filter((i) => puede(...i.roles))).filter((g) => g.length);
+    : [...(portal.length ? [portal] : []),
+      ...GRUPOS.map((g) => g.filter((i) => puede(...i.roles))).filter((g) => g.length)];
 
   // Título de la sección actual para la barra superior
   // (la ruta más larga que coincide: /inventario/conteos/5 es "Conteos", no "Inventario")

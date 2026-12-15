@@ -47,7 +47,7 @@ async function request(path, { body, method = 'GET', archivo } = {}) {
 }
 
 // Descarga un archivo binario (por ejemplo el ZIP del respaldo) con la sesión actual
-async function descargar(path, { method = 'POST' } = {}) {
+async function descargar(path, { method = 'POST', nombrePorDefecto = 'respaldo.zip' } = {}) {
   const token = sesion.leer()?.token;
   const res = await fetch(`${API_BASE}${path}`, { method, headers: token ? { Authorization: `Bearer ${token}` } : {} });
   if (!res.ok) {
@@ -56,7 +56,7 @@ async function descargar(path, { method = 'POST' } = {}) {
     throw new Error(data.error || `Error ${res.status}`);
   }
   ultimaActividad = Date.now();
-  const nombre = res.headers.get('Content-Disposition')?.match(/filename="(.+?)"/)?.[1] ?? 'respaldo.zip';
+  const nombre = res.headers.get('Content-Disposition')?.match(/filename="(.+?)"/)?.[1] ?? nombrePorDefecto;
   const blob = await res.blob();
   const url = URL.createObjectURL(blob);
   const a = Object.assign(document.createElement('a'), { href: url, download: nombre });
@@ -119,6 +119,9 @@ export const api = {
 
   permisos: (filtros) => request(`/permisos${qs(filtros)}`),
   saldoVacaciones: (id) => request(`/permisos/saldo/${id}`),
+  misRecibos: () => request('/nominas/mis-recibos'),
+  reciboPDF: (idNomina, idEmpleado) => descargar(`/nominas/${idNomina}/recibos/${idEmpleado}/pdf`, { method: 'GET', nombrePorDefecto: 'recibo.pdf' }),
+  recibosPDF: (idNomina) => descargar(`/nominas/${idNomina}/recibos-pdf`, { method: 'GET', nombrePorDefecto: 'recibos.pdf' }),
   crearPermiso: (d) => post('/permisos', d),
   resolverPermiso: (id, estado_aprobacion) => patch(`/permisos/${id}`, { estado_aprobacion }),
 

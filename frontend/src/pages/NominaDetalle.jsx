@@ -5,7 +5,7 @@ import { api } from '../services/api.js';
 import { useCarga } from '../hooks.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useAviso, useConfirmar, Cargando, ErrorCarga } from '../components/UI.jsx';
-import { Sparkles, Calculator, ChevronDown, ChevronUp, Trash2, Save } from 'lucide-react';
+import { Sparkles, Calculator, ChevronDown, ChevronUp, Trash2, Save, FileDown } from 'lucide-react';
 import Badge from '../components/Badge.jsx';
 import AlertaItem from '../components/AlertaItem.jsx';
 import { dinero, fecha } from '../utils.js';
@@ -85,6 +85,11 @@ export default function NominaDetalle() {
   const altas = pendientes.filter((a) => a.severidad === 'ALTA').length;
   const alertasDe = (idEmp) => pendientes.filter((a) => a.id_empleado === idEmp);
 
+  async function descargarPDF(clave, fn) {
+    setOcupado(clave);
+    try { await fn(); } catch (e) { avisar(e.message, 'error'); } finally { setOcupado(''); }
+  }
+
   return (
     <>
       <Link to="/nominas" className="back"><ArrowLeft aria-hidden="true" /> Nómina</Link>
@@ -145,7 +150,14 @@ export default function NominaDetalle() {
       )}
 
       <section className="card">
-        <h2>Recibos por empleado</h2>
+        <div className="card-head">
+          <h2>Recibos por empleado</h2>
+          {n.recibos.length > 0 && (
+            <button className="btn small" disabled={ocupado === 'pdf'} onClick={() => descargarPDF('pdf', () => api.recibosPDF(id))}>
+              <FileDown /> {ocupado === 'pdf' ? 'Generando…' : 'Todos los recibos (PDF para firmar)'}
+            </button>
+          )}
+        </div>
         <div className="table-wrap">
           <table>
             <thead>
@@ -162,8 +174,12 @@ export default function NominaDetalle() {
                     <td className="num">{dinero(r.percepciones)}</td>
                     <td className="num">{dinero(r.deducciones)}</td>
                     <td className="num"><strong>{dinero(r.neto)}</strong></td>
-                    <td>
+                    <td className="nowrap">
                       {alertasDe(r.id_empleado).length > 0 && <Badge tono="danger">{alertasDe(r.id_empleado).length} alerta(s)</Badge>}
+                      <button className="btn small ghost" title="Descargar recibo en PDF" disabled={ocupado === `pdf-${r.id_empleado}`}
+                        onClick={(e) => { e.stopPropagation(); descargarPDF(`pdf-${r.id_empleado}`, () => api.reciboPDF(id, r.id_empleado)); }}>
+                        <FileDown /> PDF
+                      </button>
                       <span className="chev" aria-hidden="true">{abierto === r.id_empleado ? <ChevronUp /> : <ChevronDown />}</span>
                     </td>
                   </tr>

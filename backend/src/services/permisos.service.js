@@ -29,16 +29,39 @@ function antiguedad(fechaIngreso, hoy = new Date()) {
 }
 
 export async function saldoVacaciones(idEmpleado) {
-  const { rows: [e] } = await pool.query('SELECT fecha_ingreso FROM empleados WHERE id_empleado = $1', [idEmpleado]);
+  const { rows: [e] } = await pool.query(`
+    SELECT e.fecha_ingreso, c.salario_diario FROM empleados e
+    LEFT JOIN v_contrato_actual c ON c.id_empleado = e.id_empleado
+    WHERE e.id_empleado = $1`, [idEmpleado]);
   if (!e) return null;
   const { anios, ultimoAniversario } = antiguedad(e.fecha_ingreso);
   const correspondientes = diasPorAntiguedad(anios);
   const { rows } = await pool.query(`
-    SELECT fecha_inicio, fecha_fin FROM solicitudes_permisos
-    WHERE id_empleado = $1 AND tipo = 'VACACIONES' AND estado_aprobacion = 'APROBADO' AND fecha_inicio >= $2`,
+    SELECT fecha_inicio, fecha_fin, estado_aprobacion FROM solicitudes_permisos
+    WHERE id_empleado = $1 AND tipo = 'VACACIONES' AND estado_aprobacion IN ('APROBADO', 'PENDIENTE') AND fecha_inicio >= $2`,
     [idEmpleado, ultimoAniversario]);
-  const usados = rows.reduce((t, r) => t + diasHabiles(r.fecha_inicio, r.fecha_fin), 0);
-  return { anios, correspondientes, usados, disponibles: Math.max(correspondientes - usados, 0) };
+  const contar = (estado) => rows.filter((r) => r.estado_aprobacion === estado)
+    .reduce((t, r) => t + diasHabiles(r.fecha_inicio, r.fecha_fin), 0);
+  const usados = contar('APROBADO');
+  const pendientes = contar('PENDIENTE');
+
+  // Siguiente aniversario: cuántos días le tocarán y hasta cuándo puede tomar los actuales (art. 81 LFT: 6 meses)
+  const proximo = new Date(`${ultimoAniversario}T12:00:00`);
+  proximo.setFullYear(proximo.getFullYear() + 1);
+  const limite = new Date(`${ultimoAniversario}T12:00:00`);
+  limite.setMonth(limite.getMonth() + 6);
+  const sd = Number(e.salario_diario) || 0;
+  return {
+    anios, correspondientes, usados, pendientes,
+    disponibles: Math.max(correspondientes - usados, 0),
+    fecha_ingreso: e.fecha_ingreso,
+    ultimo_aniversario: anios >= 1 ? ultimoAniversario : null,
+    proximo_aniversario: proximo.toLocaleDateString('en-CA'),
+    dias_proximo_anio: diasPorAntiguedad(anios + 1),
+    tomar_antes_de: anios >= 1 ? limite.toLocaleDateString('en-CA') : null,
+    // Prima vacacional mínima: 25 % del salario de los días de vacaciones (art. 80 LFT)
+    prima_vacacional: Math.round(correspondientes * sd * 0.25 * 100) / 100,
+  };
 }
 
 export async function listar({ estado, id_empresa, id_empleado }, alcance) {

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import * as s from '../services/nominas.service.js';
 import { empresaDeEmpleado } from '../services/asistencias.service.js';
 import { auditarNomina } from '../ia/auditoria.js';
+import { datosRecibos, enviarPDF, misRecibos } from '../services/recibos.service.js';
 import { alcance, exigirEmpresa, permitir, STAFF, NOMINA } from '../middlewares/auth.js';
 import { h, errorHttp } from '../utils.js';
 
@@ -21,6 +22,36 @@ async function cargar(req, { editable = false } = {}) {
 }
 
 router.get('/', ver, h(async (req, res) => res.json(await s.listar(req.query, alcance(req)))));
+
+// Recibos del propio empleado (cualquier rol con empleado ligado): solo nóminas pagadas
+router.get('/mis-recibos', h(async (req, res) => {
+  if (!req.user.id_empleado) throw errorHttp(403, 'Tu cuenta no está ligada a un empleado');
+  res.json(await misRecibos(req.user.id_empleado));
+}));
+
+const nombrePDF = (n, sufijo) => `recibos-${n.periodo_nombre.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .toLowerCase().replace(/[^a-z0-9]+/g, '-')}${sufijo}.pdf`;
+
+// Todos los recibos de una nómina en un PDF (una hoja por empleado, para firmar)
+router.get('/:id/recibos-pdf', ver, h(async (req, res) => {
+  await cargar(req);
+  const d = await datosRecibos(Number(req.params.id));
+  if (!d.recibos.length) throw errorHttp(400, 'La nómina no tiene recibos');
+  enviarPDF(res, nombrePDF(d.nomina, ''), d.nomina, d.recibos);
+}));
+
+// Recibo de un empleado: RH/contador de la empresa, o el propio empleado si ya se pagó
+router.get('/:id/recibos/:idEmpleado/pdf', h(async (req, res) => {
+  const idEmpleado = Number(req.params.idEmpleado);
+  const propio = req.user.id_empleado === idEmpleado;
+  const d = await datosRecibos(Number(req.params.id), idEmpleado);
+  if (!d) throw errorHttp(404, 'Nómina no encontrada');
+  if (STAFF.includes(req.user.rol)) exigirEmpresa(req, d.nomina.id_empresa);
+  else if (!propio) throw errorHttp(403, 'Solo puedes descargar tus propios recibos');
+  else if (d.nomina.estatus !== 'PAGADA') throw errorHttp(403, 'El recibo estará disponible cuando se pague la nómina');
+  if (!d.recibos.length) throw errorHttp(404, 'No hay recibo para ese empleado en esta nómina');
+  enviarPDF(res, nombrePDF(d.nomina, `-${d.recibos[0].numero_empleado}`), d.nomina, d.recibos);
+}));
 
 router.get('/:id', ver, h(async (req, res) => {
   await cargar(req);
