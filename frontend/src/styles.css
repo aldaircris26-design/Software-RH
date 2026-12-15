@@ -1,23 +1,24 @@
 @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap');
 
 /* =============================================================
-   AdminRHN · consola de nómina
-   Fondo azul noche, superficies en capas, cifras en monoespaciada.
+   AdminRHN
+   Dos temas: claro (día) y oscuro (noche), en grises neutros.
+   Superficies en capas, cifras en monoespaciada.
    Menta = aprobado/acción, rojo = bloquea un pago, ámbar = revisar,
    violeta = lo que hace la IA. Los nombres de los tokens se conservan
    del diseño anterior para que las páginas no cambien.
    ============================================================= */
 :root {
   color-scheme: dark;
-  --papel: #0a1120;        /* fondo de la app */
-  --hoja: #101a2c;         /* tarjetas y paneles */
-  --hoja-2: #142037;       /* filas al pasar el cursor, cabeceras */
-  --hoja-3: #1a2842;       /* controles */
-  --tinta: #e6ecf6;
-  --tinta-2: #a2b0c7;
-  --tinta-3: #6e7e9b;
-  --linea: #22314d;
-  --linea-2: #1a2740;
+  --papel: #0e0e10;        /* fondo de la app */
+  --hoja: #17171a;         /* tarjetas y paneles */
+  --hoja-2: #1e1e22;       /* filas al pasar el cursor, cabeceras */
+  --hoja-3: #25252a;       /* controles */
+  --tinta: #ededef;
+  --tinta-2: #a5a5ad;
+  --tinta-3: #76767f;
+  --linea: #2c2c32;
+  --linea-2: #222227;
 
   --sello: #3ddbb0;
   --sello-oscuro: #2bbf97;
@@ -32,17 +33,17 @@
   --ia-suave: color-mix(in srgb, var(--ia) 13%, transparent);
 
   /* Superficies y textos que cambian entre tema oscuro y claro */
-  --hundido: #0d1628;      /* tarjetas dentro de tarjetas */
-  --hundido-2: #0c1526;    /* campos, pistas de barras */
-  --riel-fondo: #0c1424;
-  --barra-fondo: rgb(10 17 32 / 0.88);
-  --borde-fuerte: #33466a;
-  --hover-btn: #213252;
-  --tooltip: #0a1222;
-  --velo: rgb(3 7 15 / 0.7);
-  --rejilla: rgb(34 49 77 / 0.35);
+  --hundido: #131316;      /* tarjetas dentro de tarjetas */
+  --hundido-2: #111114;    /* campos, pistas de barras */
+  --riel-fondo: #111114;
+  --barra-fondo: rgb(14 14 16 / 0.88);
+  --borde-fuerte: #3e3e46;
+  --hover-btn: #2e2e34;
+  --tooltip: #131316;
+  --velo: rgb(0 0 0 / 0.7);
+  --rejilla: rgb(255 255 255 / 0.035);
   --resalte: rgb(255 255 255 / 0.035);
-  --aviso-sesion: #2a2010;
+  --aviso-sesion: #2a2312;
   --texto-rojo: #ffc1c1; --texto-ambar: #fbdca3; --texto-verde: #b4f3e1; --texto-azul: #c5dcff; --texto-ia: #d8d0ff;
   --sello-claro: #63e6c2; --rojo-claro: #ff8a8a; --ia-claro: #bcafff;
   --sobre-sello: #04241b; --sobre-rojo: #2a0606; --sobre-ia: #160f3d;
@@ -529,7 +530,7 @@ tr.inactivo td { color: var(--tinta-3); }
 .login-arte h2 { color: var(--tinta); font-size: clamp(1.6rem, 2.5vw, 2.25rem); font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; max-width: 20ch; margin: 0; }
 .login-arte > p { color: var(--tinta-2); max-width: 48ch; }
 
-.terminal { width: min(560px, 100%); background: #070d19; border: 1px solid var(--linea); border-radius: var(--r-lg); box-shadow: var(--sombra-flotante); font-family: var(--mono); font-size: 0.8rem; overflow: hidden; }
+.terminal { width: min(560px, 100%); background: #111114; border: 1px solid var(--linea); border-radius: var(--r-lg); box-shadow: var(--sombra-flotante); font-family: var(--mono); font-size: 0.8rem; overflow: hidden; }
 .terminal-cab { display: flex; align-items: center; gap: 6px; padding: 10px 14px; border-bottom: 1px solid var(--linea); color: var(--tinta-3); font-size: 0.74rem; }
 .terminal-cab i { width: 9px; height: 9px; border-radius: 50%; background: var(--linea); }
 .terminal-cab span { margin-left: 8px; }
@@ -586,15 +587,15 @@ tr.inactivo td { color: var(--tinta-3); }
 /* ---------- Tema claro (botón sol/luna en la barra superior) ---------- */
 :root[data-theme='claro'] {
   color-scheme: light;
-  --papel: #f2f4f7;
+  --papel: #f6f6f7;
   --hoja: #ffffff;
-  --hoja-2: #f3f6fa;
-  --hoja-3: #edf1f6;
-  --tinta: #132036;
-  --tinta-2: #475569;
-  --tinta-3: #66758c;
-  --linea: #d8dfe8;
-  --linea-2: #e7ecf2;
+  --hoja-2: #f4f4f5;
+  --hoja-3: #ededf0;
+  --tinta: #18181b;
+  --tinta-2: #4f4f57;
+  --tinta-3: #6f6f78;
+  --linea: #e0e0e4;
+  --linea-2: #ebebee;
 
   --sello: #0b8a66;
   --sello-oscuro: #097556;
@@ -606,27 +607,27 @@ tr.inactivo td { color: var(--tinta-3); }
   --serie-1: #2a78d6; --serie-2: #d35a18; --serie-3: #008a70;
   --serie-4: #b07604; --serie-5: #c93a78; --serie-6: #7a67e0;
 
-  --hundido: #f7f9fb;
-  --hundido-2: #f2f5f9;
+  --hundido: #fafafa;
+  --hundido-2: #f4f4f5;
   --riel-fondo: #ffffff;
-  --barra-fondo: rgb(242 244 247 / 0.9);
-  --borde-fuerte: #b8c3d2;
-  --hover-btn: #e1e8f0;
+  --barra-fondo: rgb(246 246 247 / 0.9);
+  --borde-fuerte: #c6c6cd;
+  --hover-btn: #e5e5e9;
   --tooltip: #ffffff;
-  --velo: rgb(19 32 54 / 0.35);
-  --rejilla: rgb(19 32 54 / 0.06);
-  --resalte: rgb(19 32 54 / 0.04);
+  --velo: rgb(24 24 27 / 0.35);
+  --rejilla: rgb(24 24 27 / 0.05);
+  --resalte: rgb(24 24 27 / 0.04);
   --aviso-sesion: #fff5e0;
   --texto-rojo: #8f1f16; --texto-ambar: #6f4306; --texto-verde: #075c44; --texto-azul: #1c4b99; --texto-ia: #3b2ca6;
   --sello-claro: #097556; --rojo-claro: #a52c22; --ia-claro: #4733b8;
   --sobre-sello: #ffffff; --sobre-rojo: #ffffff; --sobre-ia: #ffffff;
-  --sombra: 0 1px 2px rgb(19 32 54 / 0.05);
-  --sombra-flotante: 0 18px 48px rgb(19 32 54 / 0.18);
+  --sombra: 0 1px 2px rgb(24 24 27 / 0.05);
+  --sombra-flotante: 0 18px 48px rgb(24 24 27 / 0.16);
 }
 /* La terminal del inicio de sesión se queda oscura en ambos temas */
-:root[data-theme='claro'] .terminal { --tinta-2: #a2b0c7; --tinta-3: #6e7e9b; --linea: #22314d;
-  --sello: #3ddbb0; --rojo: #ff6b6b; --ambar: #f5b84a; --ia: #a898ff; background: #0d1628; }
-:root[data-theme='claro'] .terminal-cab span { color: #6e7e9b; }
+:root[data-theme='claro'] .terminal { --tinta-2: #a5a5ad; --tinta-3: #76767f; --linea: #2c2c32;
+  --sello: #3ddbb0; --rojo: #ff6b6b; --ambar: #f5b84a; --ia: #a898ff; background: #17171a; }
+:root[data-theme='claro'] .terminal-cab span { color: #76767f; }
 :root[data-theme='claro'] ::selection { background: color-mix(in srgb, var(--sello) 25%, transparent); }
 
 .boton-tema { position: relative; }

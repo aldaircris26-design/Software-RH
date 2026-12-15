@@ -1,6 +1,13 @@
-// Tema claro / oscuro. La preferencia se guarda solo en este navegador.
+// Tema claro (día) y oscuro (noche).
+// Si la persona no ha elegido, se usa el del sistema (Windows, Mac, Android o iPhone),
+// que suele cambiar solo entre día y noche. Si elige con el botón, se recuerda en este navegador.
 const CLAVE = 'adminrhn_tema';
-const COLOR_BARRA = { oscuro: '#0a1120', claro: '#f2f4f7' };
+const COLOR_BARRA = { oscuro: '#0e0e10', claro: '#f6f6f7' };
+const sistema = () => (window.matchMedia?.('(prefers-color-scheme: light)').matches ? 'claro' : 'oscuro');
+
+function leerGuardado() {
+  try { return localStorage.getItem(CLAVE); } catch { return null; }
+}
 
 export function temaActual() {
   return document.documentElement.dataset.theme === 'claro' ? 'claro' : 'oscuro';
@@ -13,12 +20,15 @@ export function aplicarTema(tema, guardar = true) {
   if (guardar) {
     try { localStorage.setItem(CLAVE, t); } catch { /* modo privado */ }
   }
+  window.dispatchEvent(new CustomEvent('cambio-tema', { detail: t }));
   return t;
 }
 
-// Al abrir: lo que eligió antes, o el tema oscuro (el diseño original)
 export function temaInicial() {
-  let guardado = null;
-  try { guardado = localStorage.getItem(CLAVE); } catch { /* modo privado */ }
-  return aplicarTema(guardado ?? 'oscuro', false);
+  const t = aplicarTema(leerGuardado() ?? sistema(), false);
+  // Mientras no haya elección guardada, seguir al sistema cuando cambie (de día a noche)
+  window.matchMedia?.('(prefers-color-scheme: light)').addEventListener?.('change', () => {
+    if (!leerGuardado()) aplicarTema(sistema(), false);
+  });
+  return t;
 }
