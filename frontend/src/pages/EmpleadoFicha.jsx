@@ -66,15 +66,26 @@ export default function EmpleadoFicha() {
 
       <div className="grid-2">
         <section className="card">
-          <h2>Datos personales</h2>
+          <h2>Datos laborales</h2>
           <div className="datos">
+            <Dato label="Puesto">{e.puesto}</Dato>
+            <Dato label="Departamento">{e.departamento}</Dato>
+            <Dato label="Empresa">{e.empresa}</Dato>
+            <Dato label="Sucursal">{e.sucursal ?? 'Sin sucursal'}</Dato>
             <Dato label="No. de empleado" mono>{e.numero_empleado}</Dato>
             <Dato label="Fecha de ingreso">{fecha(e.fecha_ingreso)}</Dato>
+            <Dato label="Antigüedad">{antiguedad(e.fecha_ingreso, e.fecha_baja)}</Dato>
+            <Dato label="Correo">{e.correo_institucional}</Dato>
+          </div>
+        </section>
+
+        <div className="columna">
+        <section className="card">
+          <h2>Datos personales</h2>
+          <div className="datos">
             <Dato label="CURP" mono>{e.curp}</Dato>
             <Dato label="RFC" mono>{e.rfc}</Dato>
             <Dato label="NSS" mono>{e.nss}</Dato>
-            <Dato label="Sucursal">{e.sucursal}</Dato>
-            <Dato label="Correo">{e.correo_institucional}</Dato>
           </div>
         </section>
 
@@ -90,12 +101,13 @@ export default function EmpleadoFicha() {
             </div>
           ) : <p className="sub">Sin contrato registrado.</p>}
         </section>
+        </div>
       </div>
 
       <div className="grid-2">
         <section className="card">
           <h2>Asistencias recientes</h2>
-          <table className="compact">
+          <div className="table-wrap"><table className="compact">
             <thead><tr><th>Fecha</th><th>Entrada</th><th>Salida</th><th>Estatus</th></tr></thead>
             <tbody>
               {e.asistencias.map((a) => (
@@ -108,12 +120,12 @@ export default function EmpleadoFicha() {
               ))}
               {!e.asistencias.length && <tr><td colSpan="4" className="empty">Sin registros.</td></tr>}
             </tbody>
-          </table>
+          </table></div>
         </section>
 
         <section className="card">
           <h2>Permisos e incapacidades</h2>
-          <table className="compact">
+          <div className="table-wrap"><table className="compact">
             <thead><tr><th>Tipo</th><th>Del</th><th>Al</th><th>Estado</th></tr></thead>
             <tbody>
               {e.permisos.map((p) => (
@@ -126,7 +138,7 @@ export default function EmpleadoFicha() {
               ))}
               {!e.permisos.length && <tr><td colSpan="4" className="empty">Sin solicitudes.</td></tr>}
             </tbody>
-          </table>
+          </table></div>
         </section>
       </div>
 
@@ -142,6 +154,19 @@ export default function EmpleadoFicha() {
       {baja && <DarDeBaja empleado={e} onCerrar={() => setBaja(false)} onHecho={() => { setBaja(false); cargar(); }} />}
     </>
   );
+}
+
+// "2 años y 3 meses" desde la fecha de ingreso (hasta la baja, si ya salió)
+function antiguedad(ingreso, baja) {
+  if (!ingreso) return null;
+  const a = new Date(`${String(ingreso).slice(0, 10)}T12:00:00`);
+  const b = baja ? new Date(`${String(baja).slice(0, 10)}T12:00:00`) : new Date();
+  let meses = (b.getFullYear() - a.getFullYear()) * 12 + (b.getMonth() - a.getMonth());
+  if (b.getDate() < a.getDate()) meses -= 1;
+  if (meses < 1) return 'Menos de un mes';
+  const anios = Math.floor(meses / 12); const resto = meses % 12;
+  const txt = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+  return [anios && txt(anios, 'año', 'años'), resto && txt(resto, 'mes', 'meses')].filter(Boolean).join(' y ');
 }
 
 const MOTIVOS = { RENUNCIA: 'Renuncia voluntaria', FIN_CONTRATO: 'Fin de contrato', DESPIDO_JUSTIFICADO: 'Despido justificado', DESPIDO_INJUSTIFICADO: 'Despido injustificado' };

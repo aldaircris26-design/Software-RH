@@ -792,3 +792,5 @@ tr.inactivo td { color: var(--tinta-3); }
 .barra .ajuste, .leyenda .ajuste { background: var(--azul); }
 .leyenda span { display: inline-flex; align-items: center; gap: 6px; margin-right: 12px; }
 .leyenda span i { margin-left: 0; }
+.columna { display: flex; flex-direction: column; gap: 18px; }
+.columna > .card { margin-bottom: 0; }
