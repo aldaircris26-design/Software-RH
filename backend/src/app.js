@@ -15,6 +15,7 @@ import usuariosRoutes from './routes/usuarios.routes.js';
 import respaldosRoutes from './routes/respaldos.routes.js';
 import inventarioRoutes from './routes/inventario.routes.js';
 import rhRoutes from './routes/rh.routes.js';
+import costosRoutes from './routes/costos.routes.js';
 
 const app = express();
 
@@ -57,6 +58,7 @@ app.use('/api/alertas', alertasRoutes);
 app.use('/api/ia', iaRoutes);
 app.use('/api/inventario', inventarioRoutes);
 app.use('/api/rh', rhRoutes);
+app.use('/api/costos', costosRoutes);
 app.use('/api/admin/respaldos', respaldosRoutes);
 app.use('/api/admin', usuariosRoutes);
 

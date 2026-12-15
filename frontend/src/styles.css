@@ -784,3 +784,11 @@ tr.inactivo td { color: var(--tinta-3); }
   .barras-h .barra { grid-column: 1 / -1; grid-row: 2; }
   .pago-extra { width: 100%; }
 }
+
+/* ---------- Costos por sucursal ---------- */
+.texto-rojo { color: var(--rojo); }
+.card .nota { margin: 12px 0 0; font-size: 0.8rem; }
+.barra .merma, .leyenda .merma { background: var(--ambar); }
+.barra .ajuste, .leyenda .ajuste { background: var(--azul); }
+.leyenda span { display: inline-flex; align-items: center; gap: 6px; margin-right: 12px; }
+.leyenda span i { margin-left: 0; }

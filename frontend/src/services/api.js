@@ -123,6 +123,8 @@ export const api = {
   misRecibos: () => request('/nominas/mis-recibos'),
   miPago: () => request('/rh/mi-pago'),
 
+  costosSucursales: (d) => request(`/costos/sucursales${qs(d)}`),
+
   rhAvisos: () => request('/rh/avisos'),
   rhIndicadores: () => request('/rh/indicadores'),
   calendarioPagos: () => request('/rh/calendario'),
