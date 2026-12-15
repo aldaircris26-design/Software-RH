@@ -54,4 +54,13 @@ router.post('/', permitir(...STAFF), h(async (req, res) => {
   res.status(201).json(await service.crear(req.body));
 }));
 
+router.patch('/:id/codigo-postal', permitir('SUPER_ADMIN', 'ADMIN_EMPRESA', 'CONTADOR'), h(async (req, res) => {
+  const cp = String(req.body.codigo_postal ?? '').trim();
+  if (!/^\d{5}$/.test(cp)) throw errorHttp(400, 'El código postal lleva 5 dígitos');
+  const e = await service.obtenerFicha(Number(req.params.id));
+  if (!e) throw errorHttp(404, 'Empleado no encontrado');
+  exigirEmpresa(req, e.id_empresa);
+  res.json(await service.codigoPostal(e.id_empleado, cp));
+}));
+
 export default router;

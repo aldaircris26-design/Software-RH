@@ -471,3 +471,49 @@ CREATE TABLE IF NOT EXISTS documentos_empleado (
     id_usuario    INT REFERENCES usuarios(id_usuario) ON DELETE SET NULL,
     PRIMARY KEY (id_empleado, tipo)
 );
+
+-- =============================================================
+-- 006: Impuestos (ISR/IMSS), datos fiscales y CFDI de nómina
+-- =============================================================
+
+-- Datos fiscales del patrón para el CFDI de nómina
+ALTER TABLE empresas
+  ADD COLUMN IF NOT EXISTS registro_patronal VARCHAR(20),
+  ADD COLUMN IF NOT EXISTS codigo_postal VARCHAR(5),
+  ADD COLUMN IF NOT EXISTS regimen_fiscal VARCHAR(3) NOT NULL DEFAULT '601';
+
+-- Domicilio fiscal del trabajador (CFDI 4.0 lo exige)
+ALTER TABLE empleados ADD COLUMN IF NOT EXISTS codigo_postal VARCHAR(5);
+
+-- UMA y subsidio para el empleo del año
+ALTER TABLE parametros_anuales
+  ADD COLUMN IF NOT EXISTS uma_diaria NUMERIC(10, 2),
+  ADD COLUMN IF NOT EXISTS subsidio_mensual NUMERIC(10, 2),
+  ADD COLUMN IF NOT EXISTS subsidio_tope_mensual NUMERIC(12, 2);
+UPDATE parametros_anuales SET uma_diaria = 117.31, subsidio_mensual = 535.65, subsidio_tope_mensual = 11492.66
+WHERE anio = 2026 AND uma_diaria IS NULL;
+
+-- Cómo se calcularon ISR e IMSS de cada recibo (para que el contador lo revise)
+CREATE TABLE IF NOT EXISTS nominas_calculo (
+    id_nomina    INT NOT NULL REFERENCES nominas_cabecera(id_nomina) ON DELETE CASCADE,
+    id_empleado  INT NOT NULL REFERENCES empleados(id_empleado) ON DELETE CASCADE,
+    detalle      JSONB NOT NULL,
+    calculado_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id_nomina, id_empleado)
+);
+
+-- CFDI de nómina (en la demo el timbre es simulado y no tiene validez fiscal)
+CREATE TABLE IF NOT EXISTS cfdi_nomina (
+    id_cfdi        SERIAL PRIMARY KEY,
+    id_nomina      INT NOT NULL REFERENCES nominas_cabecera(id_nomina) ON DELETE CASCADE,
+    id_empleado    INT NOT NULL REFERENCES empleados(id_empleado) ON DELETE CASCADE,
+    uuid           UUID NOT NULL UNIQUE,
+    serie_folio    VARCHAR(40) NOT NULL,
+    total          NUMERIC(12, 2) NOT NULL,
+    xml            TEXT NOT NULL,
+    simulado       BOOLEAN NOT NULL DEFAULT TRUE,
+    estado         VARCHAR(12) NOT NULL DEFAULT 'TIMBRADO' CHECK (estado IN ('TIMBRADO', 'CANCELADO')),
+    timbrado_en    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    id_usuario     INT REFERENCES usuarios(id_usuario) ON DELETE SET NULL,
+    CONSTRAINT uk_cfdi_recibo UNIQUE (id_nomina, id_empleado)
+);

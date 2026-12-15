@@ -794,3 +794,29 @@ tr.inactivo td { color: var(--tinta-3); }
 .leyenda span i { margin-left: 0; }
 .columna { display: flex; flex-direction: column; gap: 18px; }
 .columna > .card { margin-bottom: 0; }
+
+/* ---------- CFDI de nómina ---------- */
+.aviso-simulado { font-size: 0.8rem; color: var(--ambar); background: var(--ambar-suave); border: 1px solid color-mix(in srgb, var(--ambar) 30%, transparent); border-radius: var(--r); padding: 8px 12px; }
+.cfdi .faltantes { margin-top: 12px; font-size: 0.86rem; color: var(--tinta-2); }
+.cfdi .faltantes ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 6px; }
+.fila-arreglo { display: inline-flex; gap: 6px; align-items: center; margin-left: 8px; flex-wrap: wrap; }
+.faltantes > .fila-arreglo { display: flex; margin: 8px 0 0; }
+.fila-arreglo input { width: auto; max-width: 180px; padding: 5px 8px; font-size: 0.82rem; }
+.lista-recibos .botones { display: inline-flex; gap: 6px; }
+
+/* ---------- Carga desde Excel ---------- */
+.tipos-carga { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-bottom: 18px; }
+.tipo-carga { display: flex; gap: 12px; align-items: flex-start; text-align: left; padding: 14px 16px; border: 1px solid var(--linea); border-radius: var(--r-lg); background: var(--hoja); color: var(--tinta); font: inherit; cursor: pointer; }
+.tipo-carga svg { width: 22px; height: 22px; color: var(--tinta-3); flex: none; margin-top: 2px; }
+.tipo-carga.activo { border-color: var(--sello); box-shadow: inset 0 0 0 1px var(--sello); }
+.tipo-carga.activo svg { color: var(--sello); }
+.tipo-carga small { margin-top: 4px; line-height: 1.4; }
+.pasos-carga { margin: 0; padding-left: 20px; display: grid; gap: 14px; }
+.pasos-carga li { padding-left: 4px; }
+.pasos-carga li > span { display: block; margin-bottom: 6px; font-size: 0.9rem; }
+.pasos-carga select { width: auto; min-width: 240px; max-width: 100%; }
+.btn.deshabilitado { opacity: 0.5; pointer-events: none; }
+.estado-fila { display: inline-flex; align-items: flex-start; gap: 6px; font-size: 0.84rem; }
+.estado-fila svg { width: 15px; height: 15px; flex: none; margin-top: 2px; }
+.estado-fila.bien { color: var(--sello); }
+.estado-fila.mal { color: var(--rojo); }

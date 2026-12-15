@@ -5,6 +5,9 @@ import { auditarNomina } from '../ia/auditoria.js';
 import { datosRecibos, enviarPDF, misRecibos } from '../services/recibos.service.js';
 import { alcance, exigirEmpresa, permitir, STAFF, NOMINA } from '../middlewares/auth.js';
 import { h, errorHttp } from '../utils.js';
+import archiver from 'archiver';
+import * as cfdi from '../services/cfdi.service.js';
+import { enviar as enviarExcel, hojaContador } from '../services/excel.service.js';
 
 const router = Router();
 const ver = permitir(...STAFF);
@@ -111,6 +114,51 @@ router.patch('/:id/estatus', operar, h(async (req, res) => {
     if (pendientes) throw errorHttp(409, `Hay ${pendientes} alerta(s) de severidad ALTA sin revisar. Revísalas antes de pagar.`);
   }
   res.json(await s.cambiarEstatus(n.id_nomina, estatus));
+}));
+
+// Hoja de Excel con el cálculo de ISR e IMSS para que la revise el contador
+router.get('/:id/calculo-excel', ver, h(async (req, res) => {
+  await cargar(req);
+  const { wb, nombre } = await hojaContador(Number(req.params.id));
+  await enviarExcel(res, wb, nombre);
+}));
+
+// CFDI de nómina (timbrado simulado en la demo)
+router.get('/:id/cfdi', ver, h(async (req, res) => {
+  await cargar(req);
+  res.json(await cfdi.estado(Number(req.params.id)));
+}));
+
+router.post('/:id/timbrar', operar, h(async (req, res) => {
+  await cargar(req);
+  res.json(await cfdi.timbrar(Number(req.params.id), req.user));
+}));
+
+router.get('/:id/cfdi-zip', ver, h(async (req, res) => {
+  const n = await cargar(req);
+  const lista = await cfdi.todos(n.id_nomina);
+  if (!lista.length) throw errorHttp(404, 'Esta nómina aún no tiene recibos timbrados');
+  res.setHeader('Content-Type', 'application/zip');
+  res.setHeader('Content-Disposition', `attachment; filename="cfdi-nomina-${n.id_nomina}.zip"`);
+  res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
+  const zip = archiver('zip', { zlib: { level: 9 } });
+  zip.pipe(res);
+  for (const c of lista) zip.append(c.xml, { name: `${c.serie_folio}_${c.uuid}.xml` });
+  await zip.finalize();
+}));
+
+router.get('/:id/cfdi/:idEmpleado/xml', h(async (req, res) => {
+  const idEmpleado = Number(req.params.idEmpleado);
+  const n = await s.cabecera(req.params.id);
+  if (!n) throw errorHttp(404, 'Nómina no encontrada');
+  if (STAFF.includes(req.user.rol)) exigirEmpresa(req, n.id_empresa);
+  else if (req.user.id_empleado !== idEmpleado) throw errorHttp(403, 'Solo puedes descargar tus propios comprobantes');
+  const c = await cfdi.xml(n.id_nomina, idEmpleado);
+  if (!c) throw errorHttp(404, 'Este recibo aún no está timbrado');
+  res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="${c.serie_folio}_${c.uuid}.xml"`);
+  res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
+  res.send(c.xml);
 }));
 
 export default router;

@@ -18,9 +18,10 @@ const PESTANAS = {
     crear: api.crearEmpresa,
     roles: ['SUPER_ADMIN'],
     columnas: [['Nombre comercial', (r) => <strong>{r.nombre_comercial}</strong>], ['Razón social', (r) => r.razon_social],
-      ['RFC', (r) => <span className="mono">{r.rfc}</span>], ['Empleados', (r) => r.total_empleados],
+      ['RFC', (r) => <span className="mono">{r.rfc}</span>], ['Registro patronal', (r) => <span className="mono">{r.registro_patronal ?? '—'}</span>], ['Empleados', (r) => r.total_empleados],
       ['Estado', (r) => <Badge tono={r.activo ? 'ok' : 'muted'}>{r.activo ? 'ACTIVA' : 'INACTIVA'}</Badge>]],
-    campos: [['rfc', 'RFC', { maxLength: 13, placeholder: '12 caracteres (moral) o 13 (física)' }], ['razon_social', 'Razón social'], ['nombre_comercial', 'Nombre comercial']],
+    campos: [['rfc', 'RFC', { maxLength: 13, placeholder: '12 caracteres (moral) o 13 (física)' }], ['razon_social', 'Razón social'], ['nombre_comercial', 'Nombre comercial'],
+      ['registro_patronal', 'Registro patronal IMSS', { maxLength: 11, placeholder: '11 caracteres', opcional: true }], ['codigo_postal', 'Código postal fiscal', { maxLength: 5, placeholder: '5 dígitos', opcional: true }]],
   },
   sucursales: {
     titulo: 'Sucursales',
@@ -82,14 +83,14 @@ function Formulario({ config, onCreado }) {
   }
 
   const control = ([name, , opts = {}]) => {
-    const props = { name, value: valores[name] ?? '', required: true, onChange: (e) => setValores({ ...valores, [name]: e.target.value }) };
+    const props = { name, value: valores[name] ?? '', required: !opts.opcional, onChange: (e) => setValores({ ...valores, [name]: e.target.value }) };
     if (opts.tipo === 'empresa') return (
       <select {...props}><option value="">Selecciona…</option>{empresas.map((x) => <option key={x.id_empresa} value={x.id_empresa}>{x.nombre_comercial}</option>)}</select>);
     if (opts.tipo === 'departamento') return (
       <select {...props}><option value="">Selecciona…</option>{departamentos.map((d) => <option key={d.id_departamento} value={d.id_departamento}>{d.nombre} · {d.empresa}</option>)}</select>);
     if (opts.tipo === 'concepto') return (
       <select {...props}><option value="">Selecciona…</option><option value="PERCEPCION">Percepción</option><option value="DEDUCCION">Deducción</option></select>);
-    const { tipo, ...resto } = opts;
+    const { tipo, opcional, ...resto } = opts;
     return <input {...props} {...resto} />;
   };
 

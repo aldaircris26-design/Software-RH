@@ -4,8 +4,8 @@ import { Link, useParams } from 'react-router-dom';
 import { api } from '../services/api.js';
 import { useCarga } from '../hooks.js';
 import { useAuth } from '../context/AuthContext.jsx';
-import { useAviso, useConfirmar, Cargando, ErrorCarga } from '../components/UI.jsx';
-import { Sparkles, Calculator, ChevronDown, ChevronUp, Trash2, Save, FileDown } from 'lucide-react';
+import { useAviso, useConfirmar, Cargando, ErrorCarga, Girando } from '../components/UI.jsx';
+import { Sparkles, Calculator, ChevronDown, ChevronUp, Trash2, Save, FileDown, FileSpreadsheet, FileCode2, Stamp, FolderArchive } from 'lucide-react';
 import Badge from '../components/Badge.jsx';
 import AlertaItem from '../components/AlertaItem.jsx';
 import { dinero, fecha } from '../utils.js';
@@ -31,6 +31,9 @@ export default function NominaDetalle() {
   const [linea, setLinea] = useState({ id_empleado: '', id_concepto: '', monto: '' });
 
   const editable = n && ['BORRADOR', 'CALCULADA'].includes(n.estatus) && operar;
+  const pagada = n?.estatus === 'PAGADA';
+  const cfdi = useCarga(() => (pagada ? api.cfdiEstado(id) : Promise.resolve(null)), [id, pagada]);
+  const timbreDe = (idEmp) => cfdi.datos?.recibos.find((r) => r.id_empleado === idEmp)?.cfdi;
 
   useEffect(() => {
     if (!n || !editable) return;
@@ -119,8 +122,8 @@ export default function NominaDetalle() {
           <div className="toolbar-actions">
             {editable && (
               <button className="btn" disabled={!!ocupado}
-                onClick={() => accion('sueldos', () => api.generarSueldos(id), (r) => `Sueldo base calculado para ${r.renglones} empleado(s), con faltas descontadas.`)}>
-                <Calculator />{ocupado === 'sueldos' ? 'Calculando…' : 'Generar sueldos base'}
+                onClick={() => accion('sueldos', () => api.generarSueldos(id), (r) => `Sueldos calculados para ${r.renglones} empleado(s): faltas, horas extra, prima vacacional, préstamos, ISR e IMSS.`)}>
+                <Calculator />{ocupado === 'sueldos' ? 'Calculando…' : 'Generar sueldos, ISR e IMSS'}
               </button>
             )}
             <button className="btn ia" disabled={!!ocupado || !n.recibos.length} onClick={auditar}>
@@ -149,13 +152,23 @@ export default function NominaDetalle() {
         </section>
       )}
 
+      {pagada && n.recibos.length > 0 && (
+        <PanelCfdi idNomina={id} estado={cfdi} operar={operar} idEmpresa={n.id_empresa} />
+      )}
+
       <section className="card">
         <div className="card-head">
           <h2>Recibos por empleado</h2>
           {n.recibos.length > 0 && (
-            <button className="btn small" disabled={ocupado === 'pdf'} onClick={() => descargarPDF('pdf', () => api.recibosPDF(id))}>
-              <FileDown /> {ocupado === 'pdf' ? 'Generando…' : 'Todos los recibos (PDF para firmar)'}
-            </button>
+            <div className="head-actions">
+              <button className="btn small" disabled={ocupado === 'excel'} onClick={() => descargarPDF('excel', () => api.calculoExcel(id))}
+                title="Hoja con el cálculo de ISR e IMSS de cada empleado, para que la revise el contador">
+                {ocupado === 'excel' ? <Girando /> : <FileSpreadsheet />} Cálculo ISR/IMSS (Excel)
+              </button>
+              <button className="btn small" disabled={ocupado === 'pdf'} onClick={() => descargarPDF('pdf', () => api.recibosPDF(id))}>
+                <FileDown /> {ocupado === 'pdf' ? 'Generando…' : 'Todos los recibos (PDF para firmar)'}
+              </button>
+            </div>
           )}
         </div>
         <div className="table-wrap">
@@ -176,6 +189,12 @@ export default function NominaDetalle() {
                     <td className="num"><strong>{dinero(r.neto)}</strong></td>
                     <td className="nowrap">
                       {alertasDe(r.id_empleado).length > 0 && <Badge tono="danger">{alertasDe(r.id_empleado).length} alerta(s)</Badge>}
+                      {timbreDe(r.id_empleado) && (
+                        <button className="btn small ghost" title={`CFDI ${timbreDe(r.id_empleado).uuid}`} disabled={ocupado === `xml-${r.id_empleado}`}
+                          onClick={(e) => { e.stopPropagation(); descargarPDF(`xml-${r.id_empleado}`, () => api.cfdiXml(id, r.id_empleado)); }}>
+                          <FileCode2 /> XML
+                        </button>
+                      )}
                       <button className="btn small ghost" title="Descargar recibo en PDF" disabled={ocupado === `pdf-${r.id_empleado}`}
                         onClick={(e) => { e.stopPropagation(); descargarPDF(`pdf-${r.id_empleado}`, () => api.reciboPDF(id, r.id_empleado)); }}>
                         <FileDown /> PDF
@@ -241,5 +260,91 @@ export default function NominaDetalle() {
         </form>
       )}
     </>
+  );
+}
+
+// Comprobantes fiscales de nómina (CFDI 4.0 + Nómina 1.2). En la demo el timbre es simulado.
+function PanelCfdi({ idNomina, estado, operar, idEmpresa }) {
+  const avisar = useAviso();
+  const confirmar = useConfirmar();
+  const { puede } = useAuth();
+  const [ocupado, setOcupado] = useState('');
+  const [cps, setCps] = useState({});
+  const [fiscal, setFiscal] = useState({ registro_patronal: '', codigo_postal: '' });
+  const e = estado.datos;
+  if (estado.error) return <ErrorCarga error={estado.error} reintentar={estado.recargar} />;
+  if (!e) return <section className="card"><Cargando filas={2} /></section>;
+
+  const timbrados = e.recibos.filter((r) => r.cfdi).length;
+  const pendientes = e.recibos.filter((r) => !r.cfdi);
+  const conFaltas = pendientes.filter((r) => r.faltan.length);
+  const listos = pendientes.length - conFaltas.length;
+
+  async function hacer(clave, fn, exito) {
+    setOcupado(clave);
+    try { const r = await fn(); if (exito) avisar(exito(r)); await estado.recargar(); } catch (err) { avisar(err.message, 'error'); } finally { setOcupado(''); }
+  }
+  async function timbrar() {
+    const ok = await confirmar({ titulo: 'Timbrar recibos (simulación)', accion: 'Timbrar',
+      texto: `Se generará el CFDI de nómina de ${listos} recibo(s). En esta demostración el timbre es simulado: tiene el formato del SAT, pero no tiene validez fiscal.` });
+    if (ok) hacer('timbrar', () => api.timbrar(idNomina), (r) => `${r.timbrados} recibo(s) timbrado(s)${r.con_errores.length ? `; ${r.con_errores.length} con datos faltantes` : ''}.`);
+  }
+
+  return (
+    <section className="card cfdi">
+      <div className="card-head">
+        <div>
+          <h2>Comprobantes fiscales (CFDI de nómina)</h2>
+          <p className="sub">{timbrados} de {e.recibos.length} recibos timbrados · CFDI 4.0 con complemento de nómina 1.2</p>
+        </div>
+        <div className="head-actions">
+          {timbrados > 0 && (
+            <button className="btn small" disabled={ocupado === 'zip'} onClick={() => hacer('zip', () => api.cfdiZip(idNomina))}>
+              {ocupado === 'zip' ? <Girando /> : <FolderArchive />} Descargar XML (ZIP)
+            </button>
+          )}
+          {operar && pendientes.length > 0 && (
+            <button className="btn small primary" disabled={!!ocupado || !listos || e.emisor_faltan.length > 0} onClick={timbrar}>
+              {ocupado === 'timbrar' ? <Girando /> : <Stamp />} Timbrar {listos || ''} recibo(s)
+            </button>
+          )}
+        </div>
+      </div>
+      <div className="aviso-simulado">Timbrado simulado para demostración: los XML no fueron certificados por un PAC y no tienen validez fiscal.</div>
+
+      {e.emisor_faltan.length > 0 && (
+        <div className="faltantes">
+          <strong>Faltan datos fiscales de la empresa:</strong> {e.emisor_faltan.join(', ')}.
+          {puede('SUPER_ADMIN', 'ADMIN_EMPRESA') && (
+            <div className="fila-arreglo">
+              <input placeholder="Registro patronal (11)" maxLength={11} value={fiscal.registro_patronal} onChange={(ev) => setFiscal({ ...fiscal, registro_patronal: ev.target.value.toUpperCase() })} />
+              <input placeholder="C.P. (5)" maxLength={5} inputMode="numeric" value={fiscal.codigo_postal} onChange={(ev) => setFiscal({ ...fiscal, codigo_postal: ev.target.value.replace(/\D/g, '') })} />
+              <button className="btn small" disabled={ocupado === 'fiscal'} onClick={() => hacer('fiscal', () => api.datosFiscalesEmpresa(idEmpresa, fiscal), () => 'Datos fiscales guardados')}>Guardar</button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {conFaltas.length > 0 && (
+        <div className="faltantes">
+          <strong>{conFaltas.length} recibo(s) no se pueden timbrar todavía:</strong>
+          <ul>
+            {conFaltas.map((r) => (
+              <li key={r.id_empleado}>
+                <Link to={`/empleados/${r.id_empleado}`}>{r.nombre}</Link>: falta {r.faltan.join(', ')}
+                {r.faltan.includes('código postal del trabajador') && (
+                  <span className="fila-arreglo">
+                    <input placeholder="C.P." maxLength={5} inputMode="numeric" value={cps[r.id_empleado] ?? ''}
+                      onChange={(ev) => setCps({ ...cps, [r.id_empleado]: ev.target.value.replace(/\D/g, '') })} />
+                    <button className="btn small" disabled={ocupado === `cp-${r.id_empleado}`}
+                      onClick={() => hacer(`cp-${r.id_empleado}`, () => api.codigoPostalEmpleado(r.id_empleado, cps[r.id_empleado]), () => 'Código postal guardado')}>Guardar</button>
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
   );
 }

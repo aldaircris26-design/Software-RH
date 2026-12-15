@@ -15,7 +15,16 @@ router.get('/empresas', staff, h(async (req, res) => res.json(await s.listarEmpr
 router.post('/empresas', permitir('SUPER_ADMIN'), h(async (req, res) => {
   requeridos(req.body, ['rfc', 'razon_social', 'nombre_comercial']);
   if (!/^[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}$/i.test(req.body.rfc)) throw errorHttp(400, 'RFC inválido (12 caracteres para persona moral, 13 para física)');
+  if (req.body.codigo_postal && !/^\d{5}$/.test(req.body.codigo_postal)) throw errorHttp(400, 'El código postal lleva 5 dígitos');
   res.status(201).json(await s.crearEmpresa(req.body));
+}));
+
+router.patch('/empresas/:id/fiscal', permitir('SUPER_ADMIN', 'ADMIN_EMPRESA'), h(async (req, res) => {
+  exigirEmpresa(req, Number(req.params.id));
+  const { codigo_postal, registro_patronal } = req.body;
+  if (codigo_postal && !/^\d{5}$/.test(codigo_postal)) throw errorHttp(400, 'El código postal lleva 5 dígitos');
+  if (registro_patronal && !/^[A-Z0-9]{11}$/i.test(registro_patronal)) throw errorHttp(400, 'El registro patronal lleva 11 caracteres');
+  res.json(await s.datosFiscalesEmpresa(Number(req.params.id), req.body));
 }));
 
 router.get('/sucursales', staff, h(async (req, res) =>

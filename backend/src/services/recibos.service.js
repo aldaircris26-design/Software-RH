@@ -52,7 +52,7 @@ export async function datosRecibos(idNomina, idEmpleado = null) {
   const { rows } = await pool.query(`
     SELECT e.id_empleado, e.numero_empleado, e.nombres, e.primer_apellido, e.segundo_apellido, e.curp, e.rfc, e.nss,
            e.fecha_ingreso, p.titulo_puesto AS puesto, dep.nombre AS departamento, s.nombre AS sucursal,
-           ct.salario_diario, ct.salario_diario_integrado,
+           ct.salario_diario, ct.salario_diario_integrado, cf.uuid, cf.timbrado_en, cf.simulado,
            c.codigo, c.nombre AS concepto, c.tipo, d.monto
     FROM nominas_detalles d
     JOIN conceptos_nomina c ON c.id_concepto = d.id_concepto
@@ -61,6 +61,7 @@ export async function datosRecibos(idNomina, idEmpleado = null) {
     JOIN departamentos dep ON dep.id_departamento = p.id_departamento
     LEFT JOIN sucursales s ON s.id_sucursal = e.id_sucursal
     LEFT JOIN v_contrato_actual ct ON ct.id_empleado = e.id_empleado
+    LEFT JOIN cfdi_nomina cf ON cf.id_nomina = d.id_nomina AND cf.id_empleado = d.id_empleado AND cf.estado = 'TIMBRADO'
     WHERE d.id_nomina = $1 AND ($2::int IS NULL OR d.id_empleado = $2)
     ORDER BY e.numero_empleado, c.tipo DESC, c.codigo`, [idNomina, idEmpleado]);
 
@@ -159,9 +160,19 @@ function dibujarRecibo(doc, n, r) {
   doc.fillColor(tinta).fontSize(9).text(r.nombre, firmaX, y + 5, { width: 220, align: 'center' });
   doc.fillColor(gris).fontSize(7.5).text('Firma del trabajador', firmaX, doc.y + 1, { width: 220, align: 'center' });
 
-  doc.fontSize(7).fillColor(gris).text(
-    'Este documento es un recibo interno de pago. No sustituye al comprobante fiscal digital (CFDI de nómina) que se timbra ante el SAT.',
-    M, doc.page.height - M - 18, { width: W, align: 'center' });
+  if (r.uuid) {
+    const pie = doc.page.height - M - 40;
+    doc.roundedRect(M, pie, W, 30, 4).lineWidth(0.6).strokeColor(linea).stroke();
+    doc.font('Helvetica-Bold').fontSize(7.5).fillColor(tinta)
+      .text(`Folio fiscal (UUID): ${String(r.uuid).toUpperCase()}`, M + 10, pie + 6, { width: W - 20 });
+    doc.font('Helvetica').fontSize(7).fillColor(r.simulado ? '#b45309' : gris).text(r.simulado
+      ? 'Timbrado SIMULADO para demostración: este comprobante no fue certificado por un PAC y no tiene validez fiscal.'
+      : 'Representación impresa de un CFDI de nómina.', M + 10, pie + 17, { width: W - 20 });
+  } else {
+    doc.fontSize(7).fillColor(gris).text(
+      'Este documento es un recibo interno de pago. No sustituye al comprobante fiscal digital (CFDI de nómina) que se timbra ante el SAT.',
+      M, doc.page.height - M - 18, { width: W, align: 'center' });
+  }
 }
 
 // Escribe el PDF en la respuesta HTTP
@@ -182,6 +193,7 @@ export function enviarPDF(res, nombreArchivo, nomina, recibos) {
 export async function misRecibos(idEmpleado) {
   const { rows } = await pool.query(`
     SELECT n.id_nomina, n.periodo_nombre, n.fecha_inicio, n.fecha_fin, n.fecha_pago, em.nombre_comercial AS empresa,
+           (SELECT cf.uuid FROM cfdi_nomina cf WHERE cf.id_nomina = n.id_nomina AND cf.id_empleado = $1 AND cf.estado = 'TIMBRADO') AS uuid,
            COALESCE(SUM(d.monto) FILTER (WHERE c.tipo = 'PERCEPCION'), 0) AS percepciones,
            COALESCE(SUM(d.monto) FILTER (WHERE c.tipo = 'DEDUCCION'), 0) AS deducciones
     FROM nominas_detalles d

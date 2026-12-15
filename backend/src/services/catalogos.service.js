@@ -10,10 +10,20 @@ export async function listarEmpresas(alcance) {
   return rows;
 }
 
-export async function crearEmpresa({ rfc, razon_social, nombre_comercial }) {
+export async function crearEmpresa({ rfc, razon_social, nombre_comercial, registro_patronal, codigo_postal }) {
   const { rows } = await pool.query(
-    `INSERT INTO empresas (rfc, razon_social, nombre_comercial)
-     VALUES (UPPER($1), $2, $3) RETURNING *`, [rfc, razon_social, nombre_comercial]);
+    `INSERT INTO empresas (rfc, razon_social, nombre_comercial, registro_patronal, codigo_postal)
+     VALUES (UPPER($1), $2, $3, UPPER($4), $5) RETURNING *`,
+    [rfc, razon_social, nombre_comercial, registro_patronal || null, codigo_postal || null]);
+  return rows[0];
+}
+
+// Datos fiscales del patrón que pide el CFDI de nómina
+export async function datosFiscalesEmpresa(id, { registro_patronal, codigo_postal, regimen_fiscal }) {
+  const { rows } = await pool.query(`
+    UPDATE empresas SET registro_patronal = COALESCE(UPPER(NULLIF($2, '')), registro_patronal),
+           codigo_postal = COALESCE(NULLIF($3, ''), codigo_postal), regimen_fiscal = COALESCE(NULLIF($4, ''), regimen_fiscal)
+    WHERE id_empresa = $1 RETURNING *`, [id, registro_patronal ?? '', codigo_postal ?? '', regimen_fiscal ?? '']);
   return rows[0];
 }
 

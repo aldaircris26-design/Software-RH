@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { pool } from './db.js';
-import { cargarDemo, cargarDemoRH } from './demo.js';
+import { cargarDemo, cargarDemoFiscal, cargarDemoRH } from './demo.js';
 
 const SQL_ESQUEMA = new URL('../../../database/schema.sql', import.meta.url);
 /*
@@ -63,6 +63,12 @@ export async function asegurarEsquema() {
       const rh = await client.query(
         "INSERT INTO migraciones_app (nombre) VALUES ('demo-valle-verde-rh-v1') ON CONFLICT DO NOTHING");
       if (rh.rowCount && await cargarDemoRH(client)) console.log('🧪 Datos de RH de la demostración agregados');
+      const fiscal = await client.query(
+        "INSERT INTO migraciones_app (nombre) VALUES ('demo-valle-verde-fiscal-v1') ON CONFLICT DO NOTHING");
+      if (fiscal.rowCount) {
+        const n = await cargarDemoFiscal(client);
+        if (n) console.log(`🧪 Datos fiscales de la demostración y ISR/IMSS recalculados en ${n} nóminas`);
+      }
     }
     await client.query('COMMIT');
   } catch (e) {

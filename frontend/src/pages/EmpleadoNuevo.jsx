@@ -9,7 +9,7 @@ const hoy = new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD
 const INICIAL = {
   id_empresa: '', id_sucursal: '', id_puesto: '', numero_empleado: '',
   nombres: '', primer_apellido: '', segundo_apellido: '',
-  curp: '', rfc: '', nss: '', correo_institucional: '', fecha_ingreso: hoy,
+  curp: '', rfc: '', nss: '', correo_institucional: '', codigo_postal: '', fecha_ingreso: hoy,
   tipo_contrato: 'INDETERMINADO', fecha_fin: '', salario_diario: '', salario_diario_integrado: '',
 };
 
@@ -131,7 +131,7 @@ export default function EmpleadoNuevo() {
         numero_empleado: f.numero_empleado,
         nombres: f.nombres, primer_apellido: f.primer_apellido, segundo_apellido: f.segundo_apellido,
         curp: f.curp, rfc: f.rfc, nss: f.nss,
-        correo_institucional: f.correo_institucional, fecha_ingreso: f.fecha_ingreso,
+        correo_institucional: f.correo_institucional, fecha_ingreso: f.fecha_ingreso, codigo_postal: f.codigo_postal || null,
         contrato: {
           tipo_contrato: f.tipo_contrato,
           fecha_fin: f.tipo_contrato === 'INDETERMINADO' ? null : f.fecha_fin,
@@ -225,6 +225,9 @@ export default function EmpleadoNuevo() {
             <Campo label="NSS *" error={err('nss')}>{input('nss', { maxLength: 11, inputMode: 'numeric', className: 'mono' })}</Campo>
             <Campo label="Correo institucional *" error={err('correo_institucional')}>
               {input('correo_institucional', { type: 'email' })}
+            </Campo>
+            <Campo label="Código postal (domicilio fiscal)" hint="Lo pide el CFDI de nómina">
+              {input('codigo_postal', { maxLength: 5, inputMode: 'numeric', className: 'mono' })}
             </Campo>
             <Campo label="Fecha de ingreso *" error={err('fecha_ingreso')} hint="Alta en IMSS: máximo 5 días hábiles">
               {input('fecha_ingreso', { type: 'date' })}

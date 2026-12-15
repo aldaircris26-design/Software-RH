@@ -547,3 +547,24 @@ export async function cargarDemoRH(client) {
 }
 
 const entero = (min, max) => min + Math.floor(Math.random() * (max - min + 1));
+
+// Datos fiscales de la demo (registro patronal, códigos postales) y cálculo real de ISR/IMSS de sus nóminas
+export async function cargarDemoFiscal(client) {
+  const { rows: emps } = await client.query(`SELECT id_empresa, rfc FROM empresas WHERE rfc IN ('CVV150301AB1', 'DVV180715QX2', 'SAV190110KL3') ORDER BY id_empresa`);
+  if (!emps.length) return null;
+  const datos = { CVV150301AB1: ['B5510234109', '58000'], DVV180715QX2: ['B5510871102', '58200'], SAV190110KL3: ['B5511456107', '58260'] };
+  for (const e of emps) {
+    const [rp, cp] = datos[e.rfc];
+    await client.query('UPDATE empresas SET registro_patronal = $2, codigo_postal = $3 WHERE id_empresa = $1', [e.id_empresa, rp, cp]);
+  }
+  const ids = emps.map((e) => e.id_empresa);
+  const cps = ['58000', '58010', '58020', '58060', '58088', '58110', '58147', '58190', '58218', '58260', '58337'];
+  const { rows: personas } = await client.query('SELECT id_empleado FROM empleados WHERE id_empresa = ANY($1) ORDER BY id_empleado', [ids]);
+  for (const [i, p] of personas.entries()) {
+    await client.query('UPDATE empleados SET codigo_postal = COALESCE(codigo_postal, $2) WHERE id_empleado = $1', [p.id_empleado, cps[i % cps.length]]);
+  }
+  const { calcularImpuestos } = await import('../services/impuestos.service.js');
+  const { rows: nominas } = await client.query("SELECT * FROM nominas_cabecera WHERE id_empresa = ANY($1) AND estatus <> 'CANCELADA'", [ids]);
+  for (const n of nominas) await calcularImpuestos(client, n);
+  return nominas.length;
+}

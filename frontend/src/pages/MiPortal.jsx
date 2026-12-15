@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Banknote, CalendarHeart, FileDown, Gift, IdCard, Palmtree, Send } from 'lucide-react';
+import { Banknote, CalendarHeart, FileCode2, FileDown, Gift, IdCard, Palmtree, Send } from 'lucide-react';
 import { api } from '../services/api.js';
 import { useCarga } from '../hooks.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -183,9 +183,19 @@ export default function MiPortal() {
                     <span className="block">{r.empresa} · pagado el {fecha(r.fecha_pago)}</span>
                   </span>
                   <span className="num">{dinero(r.neto)}</span>
-                  <button className="btn small" onClick={() => bajar(r)} disabled={bajando === r.id_nomina}>
-                    {bajando === r.id_nomina ? <Girando /> : <FileDown />} PDF
-                  </button>
+                  <span className="botones">
+                    <button className="btn small" onClick={() => bajar(r)} disabled={bajando === r.id_nomina}>
+                      {bajando === r.id_nomina ? <Girando /> : <FileDown />} PDF
+                    </button>
+                    {r.uuid && (
+                      <button className="btn small" title={`Folio fiscal ${r.uuid}`} disabled={bajando === `x${r.id_nomina}`} onClick={async () => {
+                        setBajando(`x${r.id_nomina}`);
+                        try { await api.cfdiXml(r.id_nomina, usuario.id_empleado); } catch (e) { aviso(e.message, 'error'); } finally { setBajando(null); }
+                      }}>
+                        {bajando === `x${r.id_nomina}` ? <Girando /> : <FileCode2 />} XML
+                      </button>
+                    )}
+                  </span>
                 </li>
               ))}
             </ul>

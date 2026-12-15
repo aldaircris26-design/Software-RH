@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, Users, CalendarCheck, CalendarClock, Banknote, Sparkles, FolderTree,
-  ShieldCheck, DatabaseBackup, LogOut, IdCard, X, Info, ShieldAlert, Boxes, ClipboardCheck, SearchCheck, Palmtree, HeartHandshake, Calculator,
+  ShieldCheck, DatabaseBackup, LogOut, IdCard, X, Info, ShieldAlert, Boxes, ClipboardCheck, SearchCheck, Palmtree, HeartHandshake, Calculator, FileSpreadsheet,
 } from 'lucide-react';
 import { useAuth, ROLES } from '../context/AuthContext.jsx';
 import { api } from '../services/api.js';
@@ -34,6 +34,7 @@ const GRUPOS = [
   ],
   [
     { to: '/catalogos', label: 'Catálogos', icono: FolderTree, roles: STAFF },
+    { to: '/importar', label: 'Importar', titulo: 'Carga desde Excel', icono: FileSpreadsheet, roles: ['SUPER_ADMIN', 'ADMIN_EMPRESA'] },
     { to: '/usuarios', label: 'Usuarios', titulo: 'Usuarios y sesiones', icono: ShieldCheck, roles: ['SUPER_ADMIN'] },
     { to: '/respaldos', label: 'Respaldos', icono: DatabaseBackup, roles: ['SUPER_ADMIN'] },
   ],

@@ -1,5 +1,6 @@
 import { pool } from '../config/db.js';
 import { aplicarAbonos, descuentosPrestamo, horasExtra, primasVacacionales } from './rh.service.js';
+import { calcularImpuestos } from './impuestos.service.js';
 import * as alertas from './alertas.service.js';
 
 export async function listar({ id_empresa }, alcance) {
@@ -138,6 +139,8 @@ export async function generarSueldos(n) {
       const dias = Math.round((new Date(`${n.fecha_fin}T12:00:00`) - new Date(`${n.fecha_inicio}T12:00:00`)) / 864e5) + 1;
       for (const d of await descuentosPrestamo(client, n.id_empresa, dias)) await linea(d.id_empleado, id.D003, d.monto);
     }
+    // ISR (art. 96 LISR) y cuotas obreras del IMSS sobre las percepciones ya generadas
+    await calcularImpuestos(client, n);
     await client.query('COMMIT');
     return rowCount;
   } catch (e) {

@@ -84,12 +84,12 @@ export async function crear(datos) {
     const { rows } = await client.query(`
       INSERT INTO empleados (id_empresa, id_sucursal, id_puesto, numero_empleado, nombres,
                              primer_apellido, segundo_apellido, curp, rfc, nss,
-                             correo_institucional, fecha_ingreso)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, UPPER($8), UPPER($9), $10, LOWER($11), $12)
+                             correo_institucional, fecha_ingreso, codigo_postal)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, UPPER($8), UPPER($9), $10, LOWER($11), $12, $13)
       RETURNING *`,
       [datos.id_empresa, datos.id_sucursal || null, datos.id_puesto, datos.numero_empleado,
        datos.nombres, datos.primer_apellido, datos.segundo_apellido || null,
-       datos.curp, datos.rfc, datos.nss, datos.correo_institucional, datos.fecha_ingreso]);
+       datos.curp, datos.rfc, datos.nss, datos.correo_institucional, datos.fecha_ingreso, datos.codigo_postal || null]);
     const empleado = rows[0];
 
     const c = datos.contrato;
@@ -108,4 +108,9 @@ export async function crear(datos) {
   } finally {
     client.release();
   }
+}
+// Código postal del domicilio fiscal (lo pide el CFDI 4.0)
+export async function codigoPostal(id, cp) {
+  const { rows } = await pool.query('UPDATE empleados SET codigo_postal = $2 WHERE id_empleado = $1 RETURNING id_empleado, codigo_postal', [id, cp]);
+  return rows[0];
 }

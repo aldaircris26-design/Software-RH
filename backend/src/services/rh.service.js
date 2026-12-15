@@ -1,4 +1,5 @@
 import { pool } from '../config/db.js';
+import { calcularImpuestos } from './impuestos.service.js';
 import { errorHttp } from '../utils.js';
 import { diasPorAntiguedad, saldoVacaciones } from './permisos.service.js';
 
@@ -170,6 +171,7 @@ export async function generarNominaAguinaldo(idEmpresa, alcance, anio = hoy().ge
       await client.query(`INSERT INTO nominas_detalles (id_nomina, id_empleado, id_concepto, monto)
         SELECT $1, $2, id_concepto, $3 FROM conceptos_nomina WHERE codigo = 'P006'`, [n.id_nomina, e.id_empleado, e.monto]);
     }
+    await calcularImpuestos(client, n);
     await client.query('COMMIT');
     return { ...n, empleados: lista.length };
   } catch (e) {
