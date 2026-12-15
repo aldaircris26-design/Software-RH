@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import { pool } from '../config/db.js';
 import { cerrarDeUsuario } from './sesiones.service.js';
 
-export const ROLES = ['SUPER_ADMIN', 'CONTADOR', 'ADMIN_EMPRESA', 'EMPLEADO'];
+export const ROLES = ['SUPER_ADMIN', 'CONTADOR', 'ADMIN_EMPRESA', 'ALMACEN', 'EMPLEADO'];
 
 // Reglas de contraseña: mínimo 10, con mayúscula, minúscula, número y que no contenga el correo
 export function validarPassword(pass, correo = '') {

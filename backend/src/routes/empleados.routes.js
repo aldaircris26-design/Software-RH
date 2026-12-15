@@ -37,13 +37,13 @@ router.get('/', permitir(...STAFF), h(async (req, res) => {
 }));
 
 router.get('/:id', h(async (req, res) => {
-  // Un EMPLEADO solo puede ver su propia ficha
-  if (req.user.rol === 'EMPLEADO' && Number(req.params.id) !== req.user.id_empleado) {
+  // Fuera de RH/administración (empleado, almacén) solo se ve la ficha propia
+  if (!STAFF.includes(req.user.rol) && Number(req.params.id) !== req.user.id_empleado) {
     throw errorHttp(403, 'Solo puedes consultar tu propia información');
   }
   const ficha = await service.obtenerFicha(req.params.id);
   if (!ficha) throw errorHttp(404, 'Empleado no encontrado');
-  if (req.user.rol !== 'EMPLEADO') exigirEmpresa(req, ficha.id_empresa);
+  if (STAFF.includes(req.user.rol)) exigirEmpresa(req, ficha.id_empresa);
   res.json(ficha);
 }));
 

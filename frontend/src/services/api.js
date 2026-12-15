@@ -132,5 +132,22 @@ export const api = {
   estatusNomina: (id, estatus) => patch(`/nominas/${id}/estatus`, { estatus }),
 
   alertas: (filtros) => request(`/alertas${qs(filtros)}`),
+
+  // Inventario
+  almacenes: () => request('/inventario/almacenes'),
+  personalInventario: () => request('/inventario/personal'),
+  productos: (filtros) => request(`/inventario/productos${qs(filtros)}`),
+  crearProducto: (d) => post('/inventario/productos', d),
+  actualizarProducto: (id, d) => patch(`/inventario/productos/${id}`, d),
+  existencias: (filtros) => request(`/inventario/existencias${qs(filtros)}`),
+  movimientos: (filtros) => request(`/inventario/movimientos${qs(filtros)}`),
+  registrarMovimiento: (d) => post('/inventario/movimientos', d),
+  conteos: (filtros) => request(`/inventario/conteos${qs(filtros)}`),
+  conteo: (id) => request(`/inventario/conteos/${id}`),
+  crearConteo: (d) => post('/inventario/conteos', d),
+  capturarConteo: (id, detalles) => request(`/inventario/conteos/${id}/captura`, { method: 'PUT', body: { detalles } }),
+  cerrarConteo: (id) => post(`/inventario/conteos/${id}/cerrar`),
+  reporteFaltantes: (filtros) => request(`/inventario/reportes/faltantes${qs(filtros)}`),
+  resumenInventario: () => request('/inventario/resumen'),
   revisarAlerta: (id, revisada) => patch(`/alertas/${id}`, { revisada }),
 };

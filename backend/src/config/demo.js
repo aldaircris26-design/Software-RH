@@ -1,0 +1,460 @@
+import bcrypt from 'bcryptjs';
+
+/*
+ * Datos de demostración: "Grupo Valle Verde", un negocio que vende abarrotes, limpieza,
+ * higiene y algo de electrónica en dos tiendas y una bodega, con 3 razones sociales.
+ *
+ * Solo se cargan si el .env tiene DATOS_DEMO=true, una sola vez por base de datos.
+ * Las fechas se calculan a partir de HOY, así que la demo siempre se ve reciente.
+ *
+ * La historia que cuentan los datos (para la presentación):
+ *  - En Tienda Centro aparecen faltantes de productos pequeños y caros (pilas, cargadores,
+ *    rastrillos...). Los cajeros rotan de turno cada semana, y los faltantes aparecen
+ *    casi siempre en el turno en que está una misma persona. El sistema no acusa: muestra el patrón.
+ *  - La nómina en curso trae 3 detalles para la auditoría: un bono de puntualidad pagado
+ *    con retardos, un contrato vencido y un sueldo capturado con un error.
+ */
+
+const PASSWORD_DEMO = () => process.env.DEMO_PASSWORD || 'ValleVerde2026!';
+
+// Generador pseudoaleatorio con semilla: la demo sale igual cada vez
+function azar(semilla) {
+  let a = semilla;
+  return () => {
+    a |= 0; a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const sinAcentos = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase();
+const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const sumarDias = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const hora = (h, m = 0) => `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+
+// CURP, RFC y NSS ficticios pero con formato válido
+function identidad(nombre, ap1, ap2, nacimiento, sexo, i) {
+  const n = sinAcentos(nombre.split(' ')[0]); const a = sinAcentos(ap1); const b = sinAcentos(ap2);
+  const vocal = (s) => s.slice(1).match(/[AEIOU]/)?.[0] ?? 'X';
+  const consonante = (s) => s.slice(1).match(/[B-DF-HJ-NP-TV-Z]/)?.[0] ?? 'X';
+  const fecha = nacimiento.replace(/-/g, '').slice(2);
+  const base = `${a[0]}${vocal(a)}${b[0]}${n[0]}${fecha}`;
+  const siglo = Number(nacimiento.slice(0, 4)) >= 2000 ? 'A' : '0';
+  const curp = `${base}${sexo}MN${consonante(a)}${consonante(b)}${consonante(n)}${siglo}${i % 10}`;
+  const rfc = `${base}${'ABCDEFGHJK'[i % 10]}${(i * 7) % 10}${'LMNPQRSTUV'[i % 10]}`;
+  const nss = `${10 + i}${fecha}${String(100 + i).slice(-3)}`;
+  return { curp, rfc, nss };
+}
+
+async function insertarVarios(client, tabla, columnas, filas, retorno = '') {
+  const salida = [];
+  for (let i = 0; i < filas.length; i += 400) {
+    const lote = filas.slice(i, i + 400);
+    const valores = [];
+    const marcas = lote.map((fila, j) => `(${fila.map((_, k) => `$${j * fila.length + k + 1}`).join(', ')})`);
+    lote.forEach((f) => valores.push(...f));
+    const { rows } = await client.query(
+      `INSERT INTO ${tabla} (${columnas.join(', ')}) VALUES ${marcas.join(', ')} ${retorno}`, valores);
+    salida.push(...rows);
+  }
+  return salida;
+}
+
+const EMPRESAS = [
+  { clave: 'tienda', rfc: 'CVV150301AB1', razon: 'Comercial Valle Verde S.A. de C.V.', nombre: 'Comercial Valle Verde' },
+  { clave: 'bodega', rfc: 'DVV180715QX2', razon: 'Distribuidora Valle Verde S.A. de C.V.', nombre: 'Distribuidora Valle Verde' },
+  { clave: 'oficina', rfc: 'SAV190110KL3', razon: 'Servicios Administrativos Valle Verde S.C.', nombre: 'Servicios Admvos. Valle Verde' },
+];
+
+const SUCURSALES = [
+  { clave: 'centro', empresa: 'tienda', nombre: 'Tienda Centro', direccion: 'Av. Madero Poniente 410, Centro, Morelia, Mich.' },
+  { clave: 'americas', empresa: 'tienda', nombre: 'Tienda Las Américas', direccion: 'Av. Camelinas 2100, Las Américas, Morelia, Mich.' },
+  { clave: 'bodega', empresa: 'bodega', nombre: 'Bodega Industrial', direccion: 'Calle 2 No. 115, Ciudad Industrial, Morelia, Mich.' },
+  { clave: 'oficina', empresa: 'oficina', nombre: 'Oficina Corporativa', direccion: 'Av. Acueducto 880, Chapultepec Nte., Morelia, Mich.' },
+];
+
+const PUESTOS = [
+  { clave: 'encargado', empresa: 'tienda', depto: 'Ventas', titulo: 'Encargado de tienda', sueldo: 14000 },
+  { clave: 'cajero', empresa: 'tienda', depto: 'Ventas', titulo: 'Cajero(a)', sueldo: 9500 },
+  { clave: 'jefe', empresa: 'bodega', depto: 'Almacén y reparto', titulo: 'Jefe de almacén', sueldo: 15500 },
+  { clave: 'almacenista', empresa: 'bodega', depto: 'Almacén y reparto', titulo: 'Almacenista', sueldo: 10500 },
+  { clave: 'chofer', empresa: 'bodega', depto: 'Almacén y reparto', titulo: 'Chofer repartidor', sueldo: 11200 },
+  { clave: 'rh', empresa: 'oficina', depto: 'Administración', titulo: 'Gerente de Recursos Humanos', sueldo: 22000 },
+  { clave: 'auxiliar', empresa: 'oficina', depto: 'Administración', titulo: 'Auxiliar contable', sueldo: 12500 },
+];
+
+// turno: MAT | VESP | ROTA (los cajeros de Centro rotan cada semana) | OFI
+const EMPLEADOS = [
+  ['luis', 'Luis Alberto', 'Hernández', 'Mora', 'H', '1988-03-14', 'centro', 'encargado', 'MAT', 1500],
+  ['miguel', 'Miguel Ángel', 'Ramos', 'Vidal', 'H', '1995-06-30', 'centro', 'encargado', 'VESP', 900],
+  ['ana', 'Ana Karen', 'Torres', 'Ruiz', 'M', '1999-07-22', 'centro', 'cajero', 'ROTA', 700],
+  ['brenda', 'Brenda Paola', 'Ruiz', 'Ortega', 'M', '2001-02-05', 'centro', 'cajero', 'ROTA', 420],
+  ['carlos', 'Carlos Eduardo', 'Medina', 'Solís', 'H', '1997-09-11', 'centro', 'cajero', 'ROTA', 300],
+  ['diana', 'Diana Laura', 'Flores', 'Cázares', 'M', '2000-04-18', 'centro', 'cajero', 'ROTA', 560],
+  ['jorge', 'Jorge Iván', 'Pérez', 'Lara', 'H', '1990-01-27', 'americas', 'encargado', 'MAT', 1200],
+  ['erika', 'Erika Yazmín', 'Salas', 'Pineda', 'M', '1998-09-03', 'americas', 'cajero', 'MAT', 640],
+  ['fernando', 'Fernando José', 'Díaz', 'Espinoza', 'H', '2002-05-12', 'americas', 'cajero', 'VESP', 95],
+  ['raul', 'Raúl', 'Ortega', 'Galván', 'H', '1985-08-19', 'bodega', 'jefe', 'MAT', 2100],
+  ['gabriel', 'Gabriel', 'Núñez', 'Tapia', 'H', '1996-01-01', 'bodega', 'almacenista', 'MAT', 800],
+  ['hugo', 'Hugo', 'Castillo', 'Reyes', 'H', '1999-03-17', 'bodega', 'almacenista', 'MAT', 510],
+  ['julio', 'Julio César', 'Méndez', 'Ávalos', 'H', '1992-06-25', 'bodega', 'chofer', 'MAT', 1000],
+  ['karla', 'Karla', 'Vega', 'Montiel', 'M', '1987-02-05', 'oficina', 'rh', 'OFI', 1800],
+  ['laura', 'Laura', 'Campos', 'Bautista', 'M', '1994-09-11', 'oficina', 'auxiliar', 'OFI', 1100],
+];
+
+// Rotación semanal de cajeros en Tienda Centro (semana 0..3): M = matutino, V = vespertino
+const ROTACION = { ana: 'MVMV', brenda: 'VMMV', carlos: 'VMVM', diana: 'MVVM' };
+
+// sku, código de barras, nombre, categoría, costo, precio, mínimo en tienda, alto riesgo, venta diaria por tienda
+const PRODUCTOS = [
+  ['ABA-001', '7501001000011', 'Aceite vegetal 1 L', 'Abarrotes', 32.5, 42, 24, false, 6],
+  ['ABA-002', '7501001000028', 'Arroz súper extra 1 kg', 'Abarrotes', 21, 28, 30, false, 8],
+  ['ABA-003', '7501001000035', 'Frijol negro 1 kg', 'Abarrotes', 26, 35, 30, false, 7],
+  ['ABA-004', '7501001000042', 'Azúcar estándar 1 kg', 'Abarrotes', 24, 31, 30, false, 8],
+  ['ABA-005', '7501001000059', 'Atún en agua 140 g', 'Abarrotes', 14.5, 21, 40, false, 10],
+  ['ABA-006', '7501001000066', 'Café soluble 200 g', 'Abarrotes', 78, 109, 12, true, 3],
+  ['ABA-007', '7501001000073', 'Leche en polvo 1 kg', 'Abarrotes', 145, 189, 8, true, 2],
+  ['ABA-008', '7501001000080', 'Huevo blanco 18 pzas', 'Abarrotes', 52, 68, 12, false, 4],
+  ['LIM-001', '7502002000010', 'Detergente en polvo 1 kg', 'Limpieza', 34, 45, 20, false, 5],
+  ['LIM-002', '7502002000027', 'Cloro 950 ml', 'Limpieza', 12, 18, 24, false, 6],
+  ['LIM-003', '7502002000034', 'Jabón de tocador 3 pzas', 'Limpieza', 28, 39, 15, false, 4],
+  ['HIG-001', '7503003000019', 'Papel higiénico 4 rollos', 'Higiene', 31, 42, 24, false, 7],
+  ['HIG-002', '7503003000026', 'Shampoo 750 ml', 'Higiene', 58, 79, 10, true, 3],
+  ['HIG-003', '7503003000033', 'Desodorante en barra', 'Higiene', 42, 62, 12, true, 3],
+  ['HIG-004', '7503003000040', 'Rastrillos desechables 4 pzas', 'Higiene', 48, 72, 10, true, 2],
+  ['FER-001', '7504004000018', 'Pilas AA 4 pzas', 'Ferretería', 52, 79, 12, true, 2],
+  ['FER-002', '7504004000025', 'Foco LED 9 W', 'Ferretería', 22, 35, 15, false, 2],
+  ['FER-003', '7504004000032', 'Cinta canela 48 mm', 'Ferretería', 19, 29, 10, false, 1],
+  ['ELE-001', '7505005000017', 'Audífonos alámbricos', 'Electrónica', 65, 129, 6, true, 1],
+  ['ELE-002', '7505005000024', 'Cargador USB tipo C', 'Electrónica', 85, 159, 6, true, 1],
+  ['BEB-001', '7506006000016', 'Refresco de cola 2 L', 'Bebidas', 24, 33, 36, false, 12],
+  ['BEB-002', '7506006000023', 'Agua natural 1.5 L', 'Bebidas', 9.5, 15, 48, false, 14],
+  ['DUL-001', '7507007000015', 'Chocolate de barra 40 g', 'Dulcería', 11, 18, 30, true, 8],
+  ['DUL-002', '7507007000022', 'Galletas surtidas 360 g', 'Dulcería', 33, 46, 15, false, 3],
+];
+
+export async function cargarDemo(client) {
+  const r = azar(20261214);
+  const entero = (min, max) => min + Math.floor(r() * (max - min + 1));
+  const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+  const ayer = sumarDias(hoy, -1);
+  // Arranca el lunes de hace 4 semanas
+  const lunes = sumarDias(hoy, -((hoy.getDay() + 6) % 7) - 28);
+
+  // ---------- Empresas y estructura ----------
+  const empresas = {};
+  for (const e of EMPRESAS) {
+    const { rows: [x] } = await client.query(`INSERT INTO empresas (rfc, razon_social, nombre_comercial) VALUES ($1, $2, $3)
+      RETURNING id_empresa`, [e.rfc, e.razon, e.nombre]);
+    empresas[e.clave] = x.id_empresa;
+  }
+  const sucursales = {};
+  for (const s of SUCURSALES) {
+    const { rows: [x] } = await client.query(`INSERT INTO sucursales (id_empresa, nombre, direccion) VALUES ($1, $2, $3)
+      RETURNING id_sucursal`, [empresas[s.empresa], s.nombre, s.direccion]);
+    sucursales[s.clave] = x.id_sucursal;
+  }
+  const deptos = {}; const puestos = {};
+  for (const p of PUESTOS) {
+    const k = `${p.empresa}-${p.depto}`;
+    if (!deptos[k]) {
+      const { rows: [x] } = await client.query('INSERT INTO departamentos (id_empresa, nombre) VALUES ($1, $2) RETURNING id_departamento',
+        [empresas[p.empresa], p.depto]);
+      deptos[k] = x.id_departamento;
+    }
+    const { rows: [x] } = await client.query(`INSERT INTO puestos (id_departamento, titulo_puesto, salario_base_mensual)
+      VALUES ($1, $2, $3) RETURNING id_puesto`, [deptos[k], p.titulo, p.sueldo]);
+    puestos[p.clave] = { id: x.id_puesto, sueldo: p.sueldo };
+  }
+
+  // Inicio de la quincena en curso (el contrato temporal vence justo antes)
+  const inicioQuincena = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() <= 15 ? 1 : 16);
+
+  // ---------- Empleados y contratos ----------
+  const emp = {};
+  let n = 0;
+  for (const [clave, nombres, ap1, ap2, sexo, nac, suc, puesto, turno, antiguedad] of EMPLEADOS) {
+    n += 1;
+    const id = identidad(nombres, ap1, ap2, nac, sexo, n);
+    const empresaClave = SUCURSALES.find((s) => s.clave === suc).empresa;
+    const ingreso = ymd(sumarDias(hoy, -antiguedad));
+    const correo = `${sinAcentos(nombres.split(' ')[0]).toLowerCase()}.${sinAcentos(ap1).toLowerCase()}@valleverde.mx`;
+    const { rows: [x] } = await client.query(`
+      INSERT INTO empleados (id_empresa, id_puesto, id_sucursal, numero_empleado, nombres, primer_apellido, segundo_apellido,
+                             curp, rfc, nss, correo_institucional, fecha_ingreso)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id_empleado`,
+    [empresas[empresaClave], puestos[puesto].id, sucursales[suc], `VV-${String(n).padStart(3, '0')}`,
+      nombres, ap1, ap2, id.curp, id.rfc, id.nss, correo, ingreso]);
+    const sd = Math.round((puestos[puesto].sueldo / 30) * 100) / 100;
+    // Fernando: contrato temporal que ya venció y se sigue pagando (lo detecta la auditoría)
+    const temporal = clave === 'fernando';
+    await client.query(`INSERT INTO contratos (id_empleado, tipo_contrato, fecha_inicio, fecha_fin, salario_diario, salario_diario_integrado)
+      VALUES ($1, $2, $3, $4, $5, $6)`,
+    [x.id_empleado, temporal ? 'DETERMINADO' : 'INDETERMINADO', ingreso, temporal ? ymd(sumarDias(inicioQuincena, -4)) : null,
+      sd, Math.round(sd * 1.0493 * 100) / 100]);
+    emp[clave] = { id: x.id_empleado, empresa: empresaClave, sucursal: suc, turno, sd, sdi: Math.round(sd * 1.0493 * 100) / 100 };
+  }
+
+  // ---------- Asistencias (checador de huella) ----------
+  const turnoDe = (clave, fecha) => {
+    const t = emp[clave].turno;
+    if (t !== 'ROTA') return t;
+    const semana = Math.floor((fecha - lunes) / (7 * 864e5)) % 4;
+    return ROTACION[clave][semana] === 'M' ? 'MAT' : 'VESP';
+  };
+  const HORARIO = { MAT: [8, 16], VESP: [14, 22], OFI: [9, 18] };
+  const presentes = {}; // fecha -> clave -> turno (solo quien vino)
+  const asistencias = [];
+  const retardos = {}; // clave -> [fechas]
+  const faltas = {}; // clave -> [fechas]
+  for (let d = new Date(lunes); d <= ayer; d = sumarDias(d, 1)) {
+    const dow = d.getDay(); // 0 domingo
+    if (dow === 0) continue;
+    const f = ymd(d);
+    presentes[f] = {};
+    for (const clave of Object.keys(emp)) {
+      const t = turnoDe(clave, d);
+      if (t === 'OFI' && dow === 6) continue; // la oficina no abre sábado
+      const [hEnt, hSal] = HORARIO[t];
+      const falta = r() < 0.02;
+      // Carlos llega tarde dos veces en la quincena más reciente (para la auditoría)
+      const forzarRetardo = clave === 'carlos' && (sumarDias(hoy, -3) <= d || ymd(d) === ymd(sumarDias(hoy, -6)));
+      const retardo = !falta && (forzarRetardo || r() < 0.04);
+      if (falta) {
+        asistencias.push([emp[clave].id, f, null, null, 'FALTA', 'RELOJ']);
+        (faltas[clave] ??= []).push(f);
+        continue;
+      }
+      const minEnt = retardo ? entero(12, 26) : -entero(0, 9);
+      const ent = hora(hEnt + Math.floor(minEnt / 60), ((minEnt % 60) + 60) % 60);
+      const sal = hora(hSal, entero(0, 12));
+      asistencias.push([emp[clave].id, f, ent, sal, retardo ? 'RETARDO' : 'ASISTENCIA', 'RELOJ']);
+      if (retardo) (retardos[clave] ??= []).push(f);
+      presentes[f][clave] = t;
+    }
+  }
+  await insertarVarios(client, 'asistencias', ['id_empleado', 'fecha', 'hora_entrada', 'hora_salida', 'estatus', 'origen'], asistencias);
+
+  // ---------- Permisos ----------
+  await client.query(`INSERT INTO solicitudes_permisos (id_empleado, tipo, fecha_inicio, fecha_fin, estado_aprobacion)
+    VALUES ($1, 'VACACIONES', $2, $3, 'PENDIENTE'), ($4, 'PERMISO_GOCE', $5, $5, 'APROBADO')`,
+  [emp.ana.id, ymd(sumarDias(hoy, 7)), ymd(sumarDias(hoy, 11)), emp.gabriel.id, ymd(sumarDias(hoy, -10))]);
+
+  // ---------- Nóminas: quincena pasada (pagada) y la actual (calculada, lista para auditar) ----------
+  const quincena = (fecha) => {
+    const y = fecha.getFullYear(); const m = fecha.getMonth();
+    if (fecha.getDate() <= 15) return [new Date(y, m, 1), new Date(y, m, 15)];
+    return [new Date(y, m, 16), new Date(y, m + 1, 0)];
+  };
+  const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+  const nombreQ = ([ini]) => `${ini.getDate() === 1 ? 'Primera' : 'Segunda'} Quincena ${MESES[ini.getMonth()]} ${ini.getFullYear()}`;
+  const actual = quincena(hoy);
+  const anterior = quincena(sumarDias(actual[0], -1));
+  const { rows: conceptos } = await client.query('SELECT id_concepto, codigo FROM conceptos_nomina');
+  const concepto = Object.fromEntries(conceptos.map((c) => [c.codigo, c.id_concepto]));
+
+  for (const [periodo, estatus] of [[anterior, 'PAGADA'], [actual, 'CALCULADA']]) {
+    const [ini, fin] = periodo;
+    for (const eClave of Object.keys(empresas)) {
+      const { rows: [nom] } = await client.query(`
+        INSERT INTO nominas_cabecera (id_empresa, periodo_nombre, tipo_periodo, fecha_inicio, fecha_fin, fecha_pago, estatus)
+        VALUES ($1, $2, 'QUINCENAL', $3, $4, $4, $5) RETURNING id_nomina`,
+      [empresas[eClave], nombreQ(periodo), ymd(ini), ymd(fin), estatus]);
+      const detalles = [];
+      for (const [clave, e] of Object.entries(emp)) {
+        if (e.empresa !== eClave) continue;
+        const enPeriodo = (lista) => (lista ?? []).filter((f) => f >= ymd(ini) && f <= ymd(fin)).length;
+        const diasFalta = enPeriodo(faltas[clave]);
+        let sueldo = Math.round(e.sd * (15 - diasFalta) * 100) / 100; // las faltas se descuentan
+        // Error de captura en la quincena actual: el sueldo de Hugo quedó triplicado
+        if (estatus === 'CALCULADA' && clave === 'hugo') sueldo = Math.round(sueldo * 3 * 100) / 100;
+        const puntual = !enPeriodo(retardos[clave]) && !diasFalta;
+        const bono = puntual || (estatus === 'CALCULADA' && clave === 'carlos') ? 300 : 0;
+        const isr = Math.round(Math.max(0, (sueldo + bono) * 0.105 - 120) * 100) / 100;
+        const imss = Math.round(e.sdi * 15 * 0.0275 * 100) / 100;
+        detalles.push([nom.id_nomina, e.id, concepto.P001, sueldo]);
+        if (bono) detalles.push([nom.id_nomina, e.id, concepto.P002, bono]);
+        detalles.push([nom.id_nomina, e.id, concepto.D001, isr]);
+        detalles.push([nom.id_nomina, e.id, concepto.D002, imss]);
+      }
+      if (detalles.length) await insertarVarios(client, 'nominas_detalles', ['id_nomina', 'id_empleado', 'id_concepto', 'monto'], detalles);
+    }
+  }
+
+  // ---------- Usuarios de la demo ----------
+  const hash = await bcrypt.hash(PASSWORD_DEMO(), 10);
+  const todas = Object.values(empresas);
+  const USUARIOS = [
+    ['dueno@valleverde.mx', 'SUPER_ADMIN', 'Dirección general (demo)', null, []],
+    ['rh@valleverde.mx', 'ADMIN_EMPRESA', null, 'karla', todas],
+    ['almacen@valleverde.mx', 'ALMACEN', null, 'raul', [empresas.tienda, empresas.bodega]],
+    ['contador@valleverde.mx', 'CONTADOR', 'Despacho contable externo', null, todas],
+    ['ana.torres@valleverde.mx', 'EMPLEADO', null, 'ana', [empresas.tienda]],
+  ];
+  for (const [correo, rol, nombre, empleado, lista] of USUARIOS) {
+    const e = empleado ? emp[empleado] : null;
+    const { rows: [u] } = await client.query(`
+      INSERT INTO usuarios (id_empresa, id_empleado, correo, password_hash, rol, nombre, debe_cambiar_password)
+      VALUES ($1, $2, $3, $4, $5, $6, FALSE) ON CONFLICT (correo) DO NOTHING RETURNING id_usuario`,
+    [rol === 'SUPER_ADMIN' ? null : (e ? empresas[e.empresa] : lista[0]), e?.id ?? null, correo, hash, rol, nombre]);
+    if (u) for (const id of lista) {
+      await client.query('INSERT INTO usuarios_empresas (id_usuario, id_empresa) VALUES ($1, $2) ON CONFLICT DO NOTHING', [u.id_usuario, id]);
+    }
+  }
+  const { rows: [usrAlmacen] } = await client.query("SELECT id_usuario FROM usuarios WHERE correo = 'almacen@valleverde.mx'");
+
+  // ---------- Inventario ----------
+  const ALMACENES = [
+    { clave: 'centro', empresa: 'tienda', nombre: 'Tienda Centro', escala: 1 },
+    { clave: 'americas', empresa: 'tienda', nombre: 'Tienda Las Américas', escala: 0.8 },
+    { clave: 'bodega', empresa: 'bodega', nombre: 'Bodega Industrial', escala: 4 },
+  ];
+  const alm = {};
+  for (const a of ALMACENES) {
+    const { rows: [x] } = await client.query(`INSERT INTO almacenes (id_empresa, id_sucursal, nombre) VALUES ($1, $2, $3)
+      RETURNING id_almacen`, [empresas[a.empresa], sucursales[a.clave], a.nombre]);
+    alm[a.clave] = { ...a, id: x.id_almacen, sistema: {}, robado: {} };
+  }
+  const prod = { tienda: {}, bodega: {} };
+  for (const eClave of ['tienda', 'bodega']) {
+    const filas = PRODUCTOS.map(([sku, cb, nombre, cat, costo, precio, minimo, riesgo]) =>
+      [empresas[eClave], sku, cb, nombre, cat, 'PZA', costo, eClave === 'bodega' ? Math.round(precio * 0.88 * 100) / 100 : precio,
+        eClave === 'bodega' ? minimo * 4 : minimo, riesgo]);
+    const creados = await insertarVarios(client, 'productos',
+      ['id_empresa', 'sku', 'codigo_barras', 'nombre', 'categoria', 'unidad', 'costo', 'precio_venta', 'stock_minimo', 'alto_riesgo'],
+      filas, 'RETURNING id_producto, sku');
+    for (const c of creados) prod[eClave][c.sku] = c.id_producto;
+  }
+  const info = Object.fromEntries(PRODUCTOS.map(([sku, , , , costo, , minimo, riesgo, venta]) => [sku, { costo, minimo, riesgo, venta }]));
+  const riesgosos = PRODUCTOS.filter((p) => p[7]).map((p) => p[0]);
+
+  const movs = [];
+  const mov = (a, sku, tipo, signo, cantidad, cuando, extra = {}) => {
+    if (!(cantidad > 0)) return;
+    const antes = a.sistema[sku] ?? 0;
+    a.sistema[sku] = antes + signo * cantidad;
+    movs.push([empresas[a.empresa], a.id, prod[a.empresa][sku], tipo, signo, cantidad, info[sku].costo, a.sistema[sku],
+      extra.responsable ?? null, extra.usuario ?? null, extra.conteo ?? null, extra.motivo ?? null, extra.referencia ?? null,
+      extra.origen ?? 'MANUAL', cuando]);
+  };
+  const fisico = (a, sku) => (a.sistema[sku] ?? 0) - (a.robado[sku] ?? 0);
+  const conteosFilas = [];
+
+  // Un conteo ciego al cerrar turno: lo contado es lo que físicamente hay
+  async function contar(a, fecha, turno, contador, cuando, productos) {
+    const { rows: [c] } = await client.query(`
+      INSERT INTO conteos_inventario (id_empresa, id_almacen, fecha, turno, id_empleado_contador, id_usuario, estado, creado_en, cerrado_en)
+      VALUES ($1, $2, $3, $4, $5, $6, 'CERRADO', $7, $7) RETURNING id_conteo`,
+    [empresas[a.empresa], a.id, fecha, turno, contador, usrAlmacen?.id_usuario ?? null, cuando]);
+    for (const sku of productos) {
+      const esperado = a.sistema[sku] ?? 0;
+      let contado = fisico(a, sku);
+      if (r() < 0.03) contado += r() < 0.5 ? 1 : -1; // error de conteo ocasional
+      contado = Math.max(0, contado);
+      conteosFilas.push([c.id_conteo, prod[a.empresa][sku], contado, esperado, info[sku].costo]);
+      const dif = contado - esperado;
+      if (dif !== 0) {
+        mov(a, sku, dif < 0 ? 'FALTANTE' : 'SOBRANTE', dif < 0 ? -1 : 1, Math.abs(dif), cuando,
+          { responsable: contador, usuario: usrAlmacen?.id_usuario, conteo: c.id_conteo, origen: 'CONTEO',
+            motivo: `Conteo de turno ${turno.toLowerCase()} del ${fecha}` });
+      }
+      a.robado[sku] = 0;
+    }
+  }
+
+  const surtir = (a, cuando, responsable, inicial) => {
+    for (const [sku, p] of Object.entries(info)) {
+      const minimo = p.minimo * (a.clave === 'bodega' ? 4 : 1);
+      const objetivo = Math.round((minimo * 2 + p.venta * 7) * a.escala);
+      const actual = a.sistema[sku] ?? 0;
+      if (inicial || actual < minimo * 1.6) {
+        mov(a, sku, 'ENTRADA', 1, objetivo - Math.max(actual, 0), cuando, {
+          responsable, usuario: usrAlmacen?.id_usuario,
+          referencia: a.clave === 'bodega' ? `Factura proveedor F-${entero(10000, 99999)}` : `Remisión Distribuidora Valle Verde R-${entero(1000, 9999)}`,
+        });
+      }
+    }
+  };
+
+  const vender = (a, cuando, factor, responsable) => {
+    for (const [sku, p] of Object.entries(info)) {
+      const esperado = p.venta * a.escala * factor;
+      const cantidad = Math.min(Math.max(0, Math.round(esperado * (0.6 + r() * 0.8))), fisico(a, sku));
+      mov(a, sku, 'VENTA', -1, cantidad, cuando, {
+        responsable, origen: 'IMPORTADO', referencia: a.clave === 'bodega' ? 'Pedidos de mayoreo del día' : 'Corte de caja del punto de venta' });
+    }
+  };
+
+  const robar = (a, prob) => {
+    if (r() >= prob) return;
+    const veces = entero(1, 2);
+    for (let i = 0; i < veces; i++) {
+      const sku = riesgosos[entero(0, riesgosos.length - 1)];
+      const cant = Math.min(entero(1, 2), fisico(a, sku));
+      if (cant > 0) a.robado[sku] = (a.robado[sku] ?? 0) + cant;
+    }
+  };
+
+  // Mermas y un ajuste manual en días recientes (aparecen en "movimientos que revisar")
+  const dia = (n) => ymd(sumarDias(ayer, -n));
+  const extras = {
+    [dia(9)]: () => mov(alm.americas, 'ABA-007', 'MERMA', -1, 2, `${dia(9)} 10:15`, { responsable: emp.jorge.id, usuario: usrAlmacen?.id_usuario, motivo: 'Producto caducado, se retira del anaquel' }),
+    [dia(6)]: () => mov(alm.centro, 'LIM-002', 'MERMA', -1, 3, `${dia(6)} 18:40`, { responsable: emp.miguel.id, usuario: usrAlmacen?.id_usuario, motivo: 'Envases rotos al acomodar' }),
+    [dia(4)]: () => mov(alm.centro, 'ELE-001', 'MERMA', -1, 2, `${dia(4)} 21:30`, { responsable: emp.miguel.id, usuario: usrAlmacen?.id_usuario, motivo: 'Audífonos dañados, no funcionan' }),
+    [dia(2)]: () => mov(alm.centro, 'FER-001', 'AJUSTE', -1, 3, `${dia(2)} 21:45`, { responsable: emp.miguel.id, usuario: usrAlmacen?.id_usuario, motivo: 'Corrección: no cuadraba con el sistema' }),
+  };
+
+  const primerDia = ymd(lunes);
+  surtir(alm.bodega, `${primerDia} 07:20`, emp.raul.id, true);
+  surtir(alm.centro, `${primerDia} 07:40`, emp.luis.id, true);
+  surtir(alm.americas, `${primerDia} 07:45`, emp.jorge.id, true);
+
+  for (let d = new Date(lunes); d <= ayer; d = sumarDias(d, 1)) {
+    if (d.getDay() === 0) continue;
+    const f = ymd(d);
+    const hay = presentes[f] ?? {};
+    const lunesDia = d.getDay() === 1 && f !== primerDia;
+    if (lunesDia || d.getDay() === 4) {
+      surtir(alm.centro, `${f} 07:40`, emp.luis.id, false);
+      surtir(alm.americas, `${f} 07:45`, emp.jorge.id, false);
+    }
+    if (lunesDia) surtir(alm.bodega, `${f} 07:20`, emp.raul.id, false);
+
+    extras[f]?.();
+
+    // Tienda Centro: dos turnos, conteo al cerrar cada uno
+    for (const [turno, cierre, encargado, ventaHora] of [['MAT', '14:05', 'luis', '13:55'], ['VESP', '22:05', 'miguel', '21:55']]) {
+      const enTurno = Object.entries(hay).filter(([k, t]) => t === turno && emp[k].sucursal === 'centro').map(([k]) => k);
+      robar(alm.centro, enTurno.includes('carlos') ? 0.62 : 0.06);
+      vender(alm.centro, `${f} ${ventaHora}`, 0.5, emp[encargado].id);
+      const contador = hay[encargado] ? emp[encargado].id : emp[enTurno[0] ?? 'luis'].id;
+      await contar(alm.centro, f, turno === 'MAT' ? 'MATUTINO' : 'VESPERTINO', contador, `${f} ${cierre}`, riesgosos);
+    }
+
+    // Las Américas: un conteo al cierre
+    robar(alm.americas, 0.07);
+    vender(alm.americas, `${f} 21:50`, 1, emp.jorge.id);
+    await contar(alm.americas, f, 'VESPERTINO', hay.fernando ? emp.fernando.id : emp.erika.id, `${f} 22:00`, riesgosos);
+
+    // Bodega: salidas de mayoreo diarias y conteo los sábados
+    vender(alm.bodega, `${f} 15:30`, 1, emp.raul.id);
+    if (d.getDay() === 6) {
+      robar(alm.bodega, 0.12);
+      await contar(alm.bodega, f, 'MATUTINO', emp.gabriel.id, `${f} 14:30`, riesgosos);
+    }
+  }
+
+  await insertarVarios(client, 'movimientos_inventario',
+    ['id_empresa', 'id_almacen', 'id_producto', 'tipo', 'signo', 'cantidad', 'costo_unitario', 'existencia_resultante',
+      'id_empleado_responsable', 'id_usuario', 'id_conteo', 'motivo', 'referencia', 'origen', 'fecha_hora'], movs);
+  await insertarVarios(client, 'conteos_detalle', ['id_conteo', 'id_producto', 'contado', 'esperado', 'costo_unitario'], conteosFilas);
+
+  const existencias = [];
+  for (const a of Object.values(alm)) {
+    for (const [sku, cantidad] of Object.entries(a.sistema)) existencias.push([a.id, prod[a.empresa][sku], cantidad]);
+  }
+  await insertarVarios(client, 'existencias', ['id_almacen', 'id_producto', 'cantidad'], existencias);
+
+  return { empleados: Object.keys(emp).length, movimientos: movs.length, conteos: new Set(conteosFilas.map((c) => c[0])).size };
+}

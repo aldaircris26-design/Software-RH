@@ -2,13 +2,15 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, Users, CalendarCheck, CalendarClock, Banknote, Sparkles, FolderTree,
-  ShieldCheck, DatabaseBackup, LogOut, IdCard, X, Info, ShieldAlert,
+  ShieldCheck, DatabaseBackup, LogOut, IdCard, X, Info, ShieldAlert, Boxes, ClipboardCheck, SearchCheck,
 } from 'lucide-react';
 import { useAuth, ROLES } from '../context/AuthContext.jsx';
 import { api } from '../services/api.js';
 import SesionMonitor from './SesionMonitor.jsx';
 
 const STAFF = ['SUPER_ADMIN', 'CONTADOR', 'ADMIN_EMPRESA'];
+const INVENTARIO = ['SUPER_ADMIN', 'ADMIN_EMPRESA', 'ALMACEN'];
+const DIRECCION = ['SUPER_ADMIN', 'ADMIN_EMPRESA'];
 
 // Grupos del riel; entre grupo y grupo va una línea divisoria
 const GRUPOS = [
@@ -21,6 +23,11 @@ const GRUPOS = [
   [
     { to: '/nominas', label: 'Nóminas', icono: Banknote, roles: STAFF },
     { to: '/alertas', label: 'Alertas', titulo: 'Alertas de auditoría', icono: Sparkles, roles: STAFF, contador: true },
+  ],
+  [
+    { to: '/inventario', label: 'Inventario', titulo: 'Existencias y movimientos', icono: Boxes, roles: INVENTARIO },
+    { to: '/inventario/conteos', label: 'Conteos', titulo: 'Conteos por turno', icono: ClipboardCheck, roles: INVENTARIO },
+    { to: '/inventario/faltantes', label: 'Faltantes', titulo: 'Faltantes y responsables', icono: SearchCheck, roles: DIRECCION },
   ],
   [
     { to: '/catalogos', label: 'Catálogos', icono: FolderTree, roles: STAFF },
@@ -37,12 +44,13 @@ export default function Layout() {
   const { pathname } = useLocation();
   const [pendientes, setPendientes] = useState(null);
   const esEmpleado = usuario.rol === 'EMPLEADO';
+  const veAlertas = STAFF.includes(usuario.rol);
 
   // Alertas sin revisar: contador en el riel y en la barra superior
   useEffect(() => {
-    if (esEmpleado) return;
+    if (!veAlertas) return;
     api.alertas({ revisada: 'false' }).then((l) => setPendientes(l.length)).catch(() => {});
-  }, [pathname, esEmpleado]);
+  }, [pathname, veAlertas]);
 
   const grupos = esEmpleado
     ? [[
@@ -52,7 +60,10 @@ export default function Layout() {
     : GRUPOS.map((g) => g.filter((i) => puede(...i.roles))).filter((g) => g.length);
 
   // Título de la sección actual para la barra superior
-  const actual = grupos.flat().find((i) => pathname === i.to || (i.to !== '/' && pathname.startsWith(`${i.to}/`)))
+  // (la ruta más larga que coincide: /inventario/conteos/5 es "Conteos", no "Inventario")
+  const actual = grupos.flat()
+    .filter((i) => pathname === i.to || pathname.startsWith(`${i.to}/`))
+    .sort((a, b) => b.to.length - a.to.length)[0]
     ?? (pathname === '/perfil' ? { label: 'Mi perfil' } : null);
   const numEmpresas = empresas?.length || null;
 
@@ -64,7 +75,7 @@ export default function Layout() {
           <div key={n} style={{ display: 'contents' }}>
             {n > 0 && <span className="rail-sep" aria-hidden="true" />}
             {g.map(({ to, label, titulo, icono: Icono, contador }) => (
-              <NavLink key={to} to={to} end={to === '/empleados'} className="rail-link" title={titulo ?? label}>
+              <NavLink key={to} to={to} end={to === '/empleados' || to === '/inventario'} className="rail-link" title={titulo ?? label}>
                 <Icono aria-hidden="true" />
                 {label}
                 {contador && pendientes > 0 && <span className="contador" aria-label={`${pendientes} sin revisar`}>{pendientes}</span>}
@@ -81,7 +92,7 @@ export default function Layout() {
           {actual && <><span className="ruta-raiz" aria-hidden="true">/</span><strong>{actual.titulo ?? actual.label}</strong></>}
         </div>
         <div className="topbar-der">
-          {!esEmpleado && pendientes !== null && (
+          {veAlertas && pendientes !== null && (
             <Link to="/alertas" className={`chip-alertas ${pendientes ? '' : 'limpio'}`}>
               {pendientes ? <ShieldAlert aria-hidden="true" /> : <ShieldCheck aria-hidden="true" />}
               {pendientes ? <><b>{pendientes}</b><span className="chip-texto"> por revisar</span></> : <span className="chip-texto">Nómina sin alertas</span>}

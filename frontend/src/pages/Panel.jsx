@@ -6,7 +6,7 @@ import { useCarga } from '../hooks.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import Badge from '../components/Badge.jsx';
 import { Cargando, ErrorCarga, Girando } from '../components/UI.jsx';
-import { fecha } from '../utils.js';
+import { dinero, fecha } from '../utils.js';
 import { GraficaCosto, GraficaAsistencias, GraficaAlertas, colorEmpresa } from '../components/Graficas.jsx';
 
 const Metrica = ({ label, valor, tono, to }) => (
@@ -62,6 +62,8 @@ export default function Panel() {
   const [idEmpresa, setIdEmpresa] = useState('');
   const { datos, error, recargar } = useCarga(() => api.panel());
   const graficas = useCarga(() => api.graficas({ id_empresa: idEmpresa }), [idEmpresa]);
+  const veInventario = ['SUPER_ADMIN', 'ADMIN_EMPRESA'].includes(usuario.rol);
+  const inventario = useCarga(() => (veInventario ? api.resumenInventario() : Promise.resolve(null)), [veInventario]);
 
   if (error) return <ErrorCarga error={error} reintentar={recargar} />;
   const total = (k) => datos?.empresas.reduce((t, e) => t + e[k], 0) ?? 0;
@@ -70,8 +72,8 @@ export default function Panel() {
     <>
       <header className="page-head">
         <div>
-          <h1>{usuario.id_empleado ? `Hola, ${usuario.nombre.split(' ')[0]}` : 'Panel del despacho'}</h1>
-          <p className="sub">{datos ? `Resumen de ${datos.empresas.length} empresa${datos.empresas.length === 1 ? '' : 's'} cliente` : 'Cargando resumen…'}</p>
+          <h1>{usuario.id_empleado ? `Hola, ${usuario.nombre.split(' ')[0]}` : 'Panel general'}</h1>
+          <p className="sub">{datos ? `Personal, nómina${veInventario ? ' e inventario' : ''} de ${datos.empresas.length} empresa${datos.empresas.length === 1 ? '' : 's'}` : 'Cargando resumen…'}</p>
         </div>
         {empresas?.length > 1 && (
           <label className="panel-filtro">
@@ -92,6 +94,24 @@ export default function Panel() {
             <div className={`stat ${total('permisos_pendientes') ? 'warn' : ''}`}><span>Permisos por aprobar</span><strong>{total('permisos_pendientes')}</strong></div>
             <div className={`stat ${total('contratos_vencidos') ? 'alert' : ''}`}><span>Contratos vencidos</span><strong>{total('contratos_vencidos')}</strong></div>
           </section>
+
+          {inventario.datos?.almacenes > 0 && (
+            <section className="stats panel-inventario">
+              <Link to="/inventario/faltantes" className={`stat ${Number(inventario.datos.faltante_30d) > 0 ? 'alert' : ''}`}>
+                <span>Mercancía faltante (30 días)</span><strong className="small">{dinero(inventario.datos.faltante_30d)}</strong>
+                <small>Ver quién estaba en turno</small>
+              </Link>
+              <Link to="/inventario/faltantes" className={`stat ${Number(inventario.datos.merma_30d) > 0 ? 'warn' : ''}`}>
+                <span>Mermas declaradas (30 días)</span><strong className="small">{dinero(inventario.datos.merma_30d)}</strong>
+              </Link>
+              <Link to="/inventario?bajo=1" className={`stat ${inventario.datos.bajo_minimo ? 'warn' : ''}`}>
+                <span>Productos bajo el mínimo</span><strong className="small">{inventario.datos.bajo_minimo}</strong>
+              </Link>
+              <Link to="/inventario" className="stat">
+                <span>Inventario al costo</span><strong className="small">{dinero(inventario.datos.valor_inventario)}</strong>
+              </Link>
+            </section>
+          )}
 
           {graficas.error ? <ErrorCarga error={graficas.error} reintentar={graficas.recargar} /> : !graficas.datos ? (
             <section className="card"><Cargando filas={5} /></section>

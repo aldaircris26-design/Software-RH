@@ -125,106 +125,15 @@ CREATE TABLE IF NOT EXISTS usuarios (
 );
 
 -- -----------------------------------------------------------------------------
--- 2. INSERCIÓN DE DATOS DE PRUEBA (DML IDEMPOTENTE)
+-- 2. CATÁLOGOS BASE (los datos de prueba están en database/datos_demo.sql
+--    y solo se cargan con DATOS_DEMO=true en el .env)
 -- -----------------------------------------------------------------------------
-
--- 1. Empresas
-INSERT INTO empresas (rfc, razon_social, nombre_comercial) VALUES
-('NEX080415ABC', 'Nexos Agroforestal S.A. de C.V.', 'Nexos Agro'),
-('TEC120901XYZ', 'Tecnología e Innovación Morelia S. de R.L.', 'TecnoMorelia')
-ON CONFLICT (rfc) DO NOTHING;
-
--- 2. Sucursales
-INSERT INTO sucursales (id_empresa, nombre, direccion)
-SELECT v.id_empresa, v.nombre, v.direccion
-FROM (VALUES
-    (1, 'Matriz Morelia', 'Av. Camelinas #1234, Col. Las Américas, Morelia, Michoacán'),
-    (1, 'Sede Uruapan', 'Av. Latinoamericana #500, Uruapan, Michoacán'),
-    (2, 'Oficinas Centro', 'Calle Madero Poniente #850, Col. Centro, Morelia, Michoacán')
-) AS v(id_empresa, nombre, direccion)
-WHERE NOT EXISTS (SELECT 1 FROM sucursales s WHERE s.id_empresa = v.id_empresa AND s.nombre = v.nombre);
-
--- 3. Departamentos
-INSERT INTO departamentos (id_empresa, nombre)
-SELECT v.id_empresa, v.nombre
-FROM (VALUES
-    (1, 'Recursos Humanos'),
-    (1, 'Operaciones Agrícolas'),
-    (2, 'Desarrollo de Software'),
-    (2, 'Contabilidad y Finanzas')
-) AS v(id_empresa, nombre)
-WHERE NOT EXISTS (SELECT 1 FROM departamentos d WHERE d.id_empresa = v.id_empresa AND d.nombre = v.nombre);
-
--- 4. Puestos
-INSERT INTO puestos (id_departamento, titulo_puesto, salario_base_mensual)
-SELECT v.id_departamento, v.titulo_puesto, v.salario_base_mensual
-FROM (VALUES
-    (1, 'Gerente de Recursos Humanos', 28000.00),
-    (2, 'Supervisora de Campo', 18000.00),
-    (3, 'Desarrollador Full Stack Senior', 35000.00),
-    (4, 'Analista Contable', 22000.00)
-) AS v(id_departamento, titulo_puesto, salario_base_mensual)
-WHERE NOT EXISTS (SELECT 1 FROM puestos p WHERE p.id_departamento = v.id_departamento AND p.titulo_puesto = v.titulo_puesto);
-
--- 5. Empleados
-INSERT INTO empleados (id_empresa, id_puesto, numero_empleado, nombres, primer_apellido, segundo_apellido, curp, rfc, nss, correo_institucional, fecha_ingreso) VALUES
-(1, 1, 'EMP-001', 'Carlos', 'Gómez', 'Hernández', 'GOHC850110HMCGR01', 'GOHC850110AB1', '12345678901', 'carlos.gomez@nexosagro.com', '2023-01-15'),
-(1, 2, 'EMP-002', 'Mariana', 'López', 'Ruiz', 'LORM920520MMCNZ02', 'LORM920520CD2', '98765432109', 'mariana.lopez@nexosagro.com', '2023-06-01'),
-(2, 3, 'EMP-001', 'Alejandro', 'Martínez', 'Torres', 'MATA901105HMCGR03', 'MATA901105EF3', '45678901234', 'alejandro.martinez@tecnomorelia.com', '2022-03-10'),
-(2, 4, 'EMP-002', 'Sofía', 'Ramírez', 'Díaz', 'RADS950812MMCNZ04', 'RADS950812GH4', '65432109876', 'sofia.ramirez@tecnomorelia.com', '2024-02-01')
-ON CONFLICT (curp) DO NOTHING;
-
--- 6. Contratos
-INSERT INTO contratos (id_empleado, tipo_contrato, fecha_inicio, fecha_fin, salario_diario, salario_diario_integrado)
-SELECT v.id_empleado, v.tipo_contrato, v.fecha_inicio::date, v.fecha_fin::date, v.salario_diario, v.salario_diario_integrado
-FROM (VALUES
-    (1, 'INDETERMINADO', '2023-01-15', NULL, 933.33, 975.50),
-    (2, 'INDETERMINADO', '2023-06-01', NULL, 600.00, 627.12),
-    (3, 'INDETERMINADO', '2022-03-10', NULL, 1166.66, 1219.38),
-    (4, 'PRUEBA', '2024-02-01', '2024-05-01', 733.33, 766.48)
-) AS v(id_empleado, tipo_contrato, fecha_inicio, fecha_fin, salario_diario, salario_diario_integrado)
-WHERE NOT EXISTS (SELECT 1 FROM contratos c WHERE c.id_empleado = v.id_empleado AND c.fecha_inicio = v.fecha_inicio::date);
-
--- 7. Asistencias
-INSERT INTO asistencias (id_empleado, fecha, hora_entrada, hora_salida, estatus) VALUES
-(1, '2026-10-01', '08:58:00', '18:02:00', 'ASISTENCIA'),
-(2, '2026-10-01', '09:12:00', '18:00:00', 'RETARDO'),
-(3, '2026-10-01', '09:00:00', '18:05:00', 'ASISTENCIA'),
-(4, '2026-10-01', NULL, NULL, 'INCAPACIDAD')
-ON CONFLICT (id_empleado, fecha) DO NOTHING;
-
--- 8. Solicitudes de Permisos
-INSERT INTO solicitudes_permisos (id_empleado, tipo, fecha_inicio, fecha_fin, estado_aprobacion)
-SELECT v.id_empleado, v.tipo, v.fecha_inicio::date, v.fecha_fin::date, v.estado_aprobacion
-FROM (VALUES
-    (1, 'VACACIONES', '2026-11-01', '2026-11-05', 'APROBADO'),
-    (4, 'INCAPACIDAD', '2026-10-01', '2026-10-03', 'APROBADO')
-) AS v(id_empleado, tipo, fecha_inicio, fecha_fin, estado_aprobacion)
-WHERE NOT EXISTS (SELECT 1 FROM solicitudes_permisos sp WHERE sp.id_empleado = v.id_empleado AND sp.fecha_inicio = v.fecha_inicio::date);
-
--- 9. Conceptos de Nómina
 INSERT INTO conceptos_nomina (codigo, nombre, tipo) VALUES
 ('P001', 'Sueldo Base', 'PERCEPCION'),
 ('P002', 'Bono de Puntualidad', 'PERCEPCION'),
 ('D001', 'Retención ISR', 'DEDUCCION'),
 ('D002', 'Cuota IMSS Empleado', 'DEDUCCION')
 ON CONFLICT (codigo) DO NOTHING;
-
--- 10. Nóminas Cabecera
-INSERT INTO nominas_cabecera (id_empresa, periodo_nombre, tipo_periodo, fecha_inicio, fecha_fin, fecha_pago, estatus)
-SELECT v.id_empresa, v.periodo_nombre, v.tipo_periodo, v.fecha_inicio::date, v.fecha_fin::date, v.fecha_pago::date, v.estatus
-FROM (VALUES
-    (1, 'Primera Quincena Octubre 2026', 'QUINCENAL', '2026-10-01', '2026-10-15', '2026-10-15', 'CALCULADA'),
-    (2, 'Primera Quincena Octubre 2026', 'QUINCENAL', '2026-10-01', '2026-10-15', '2026-10-15', 'CALCULADA')
-) AS v(id_empresa, periodo_nombre, tipo_periodo, fecha_inicio, fecha_fin, fecha_pago, estatus)
-WHERE NOT EXISTS (SELECT 1 FROM nominas_cabecera nc WHERE nc.id_empresa = v.id_empresa AND nc.fecha_inicio = v.fecha_inicio::date);
-
--- 11. Usuarios del Sistema
-INSERT INTO usuarios (id_empresa, id_empleado, correo, password_hash, rol) VALUES
-(1, 1, 'admin.rh@nexosagro.com', '$2b$12$EixZaYVK1fsbw1ZfbX3OXePaWxn96p36WQOEg6Lruj3vjPGga31lW', 'ADMIN_EMPRESA'),
-(1, 2, 'mariana.lopez@nexosagro.com', '$2b$12$EixZaYVK1fsbw1ZfbX3OXePaWxn96p36WQOEg6Lruj3vjPGga31lW', 'EMPLEADO'),
-(2, 4, 'sofia.ramirez@tecnomorelia.com', '$2b$12$EixZaYVK1fsbw1ZfbX3OXePaWxn96p36WQOEg6Lruj3vjPGga31lW', 'CONTADOR')
-ON CONFLICT (correo) DO NOTHING;
 
 -- -----------------------------------------------------------------------------
 -- 3. TABLAS CONSOLIDADAS DESDE MONGODB (JSONB) Y CONTROL
@@ -287,9 +196,6 @@ CREATE TABLE IF NOT EXISTS respaldos (
 ALTER TABLE empleados
     ADD COLUMN IF NOT EXISTS id_sucursal INT REFERENCES sucursales(id_sucursal) ON DELETE SET NULL;
 
-UPDATE empleados SET id_sucursal = 1 WHERE id_empleado = 1 AND id_sucursal IS NULL;
-UPDATE empleados SET id_sucursal = 2 WHERE id_empleado = 2 AND id_sucursal IS NULL;
-UPDATE empleados SET id_sucursal = 3 WHERE id_empleado IN (3, 4) AND id_sucursal IS NULL;
 
 CREATE TABLE IF NOT EXISTS usuarios_empresas (
     id_usuario INT NOT NULL REFERENCES usuarios(id_usuario) ON DELETE CASCADE,
@@ -336,75 +242,6 @@ SELECT DISTINCT ON (c.id_empleado)
 FROM contratos c
 ORDER BY c.id_empleado, c.fecha_inicio DESC;
 
--- =============================================================
--- 002: Usuarios de prueba con contraseña conocida + datos demo
--- =============================================================
-INSERT INTO usuarios (id_empresa, id_empleado, correo, password_hash, rol)
-VALUES (NULL, NULL, 'despacho@nominadespacho.mx',
-        '$2b$10$R0HGE5BX12F2xIE1yt3TfunymYcUPYfr9nvf/AxO61weeyREVlZr.', 'SUPER_ADMIN')
-ON CONFLICT (correo) DO NOTHING;
-
-INSERT INTO usuarios_empresas (id_usuario, id_empresa)
-SELECT u.id_usuario, e.id_empresa
-FROM usuarios u CROSS JOIN empresas e
-WHERE u.rol = 'CONTADOR'
-ON CONFLICT DO NOTHING;
-
-INSERT INTO asistencias (id_empleado, fecha, hora_entrada, hora_salida, estatus, origen)
-SELECT e.id,
-       d::date,
-       CASE WHEN e.id = 3 AND d::date = '2026-10-08' THEN NULL
-            WHEN e.id = 2 AND EXTRACT(ISODOW FROM d) IN (1, 3) THEN TIME '09:18'
-            ELSE TIME '08:55' + (e.id * INTERVAL '2 minutes') END,
-       CASE WHEN e.id = 3 AND d::date = '2026-10-08' THEN NULL
-            ELSE TIME '18:00' + (e.id * INTERVAL '3 minutes') END,
-       CASE WHEN e.id = 3 AND d::date = '2026-10-08' THEN 'FALTA'
-            WHEN e.id = 2 AND EXTRACT(ISODOW FROM d) IN (1, 3) THEN 'RETARDO'
-            ELSE 'ASISTENCIA' END,
-       'RELOJ'
-FROM generate_series('2026-10-02'::date, '2026-10-15'::date, INTERVAL '1 day') d
-CROSS JOIN (VALUES (1), (2), (3)) AS e(id)
-WHERE EXTRACT(ISODOW FROM d) < 6
-ON CONFLICT (id_empleado, fecha) DO NOTHING;
-
-INSERT INTO solicitudes_permisos (id_empleado, tipo, fecha_inicio, fecha_fin, estado_aprobacion)
-SELECT 3, 'VACACIONES', '2026-12-21', '2026-12-31', 'PENDIENTE'
-WHERE NOT EXISTS (SELECT 1 FROM solicitudes_permisos WHERE id_empleado = 3 AND fecha_inicio = '2026-12-21');
-
-INSERT INTO solicitudes_permisos (id_empleado, tipo, fecha_inicio, fecha_fin, estado_aprobacion)
-SELECT 2, 'PERMISO_GOCE', '2026-11-03', '2026-11-03', 'PENDIENTE'
-WHERE NOT EXISTS (SELECT 1 FROM solicitudes_permisos WHERE id_empleado = 2 AND fecha_inicio = '2026-11-03');
-
-INSERT INTO nominas_cabecera (id_empresa, periodo_nombre, tipo_periodo, fecha_inicio, fecha_fin, fecha_pago, estatus)
-SELECT v.id_empresa, 'Segunda Quincena Septiembre 2026', 'QUINCENAL', '2026-09-16', '2026-09-30', '2026-09-30', 'PAGADA'
-FROM (VALUES (1), (2)) AS v(id_empresa)
-WHERE NOT EXISTS (SELECT 1 FROM nominas_cabecera n
-                  WHERE n.id_empresa = v.id_empresa AND n.fecha_inicio = '2026-09-16');
-
-INSERT INTO nominas_detalles (id_nomina, id_empleado, id_concepto, monto)
-SELECT n.id_nomina, d.id_empleado, c.id_concepto, d.monto
-FROM (VALUES
-        (1, 1, 'P001', 14000.00), (1, 1, 'P002', 1000.00), (1, 1, 'D001', 2180.00), (1, 1, 'D002', 420.00),
-        (1, 2, 'P001',  9000.00), (1, 2, 'D001', 1120.00), (1, 2, 'D002', 270.00),
-        (2, 3, 'P001', 17500.00), (2, 3, 'D001', 2150.00), (2, 3, 'D002', 525.00),
-        (2, 4, 'P001', 11000.00), (2, 4, 'D001', 1350.00), (2, 4, 'D002', 330.00)
-     ) AS d(id_empresa, id_empleado, codigo, monto)
-JOIN nominas_cabecera n ON n.id_empresa = d.id_empresa AND n.fecha_inicio = '2026-09-16'
-JOIN conceptos_nomina c ON c.codigo = d.codigo
-ON CONFLICT (id_nomina, id_empleado, id_concepto) DO NOTHING;
-
-INSERT INTO nominas_detalles (id_nomina, id_empleado, id_concepto, monto)
-SELECT n.id_nomina, d.id_empleado, c.id_concepto, d.monto
-FROM (VALUES
-        (1, 1, 'P001', 14000.00), (1, 1, 'P002', 1000.00), (1, 1, 'D001', 2200.50), (1, 1, 'D002', 420.00),
-        (2, 3, 'P001', 17500.00), (2, 3, 'D001', 3100.00), (2, 3, 'D002', 525.00),
-        (1, 2, 'P001',  9000.00), (1, 2, 'P002',  600.00), (1, 2, 'D001', 1150.00), (1, 2, 'D002', 270.00),
-        (2, 4, 'P001', 11000.00), (2, 4, 'D001', 1350.00), (2, 4, 'D002', 330.00)
-     ) AS d(id_empresa, id_empleado, codigo, monto)
-JOIN nominas_cabecera n ON n.id_empresa = d.id_empresa AND n.fecha_inicio = '2026-10-01'
-JOIN conceptos_nomina c ON c.codigo = d.codigo
-ON CONFLICT (id_nomina, id_empleado, id_concepto) DO NOTHING;
-
 ALTER TABLE alertas_ia ADD COLUMN IF NOT EXISTS origen VARCHAR(10) NOT NULL DEFAULT 'REGLA'
     CHECK (origen IN ('REGLA', 'IA'));
 
@@ -435,4 +272,120 @@ ALTER TABLE usuarios
   ADD COLUMN IF NOT EXISTS password_actualizada_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   ADD COLUMN IF NOT EXISTS debe_cambiar_password BOOLEAN DEFAULT FALSE,
   ADD COLUMN IF NOT EXISTS activo BOOLEAN NOT NULL DEFAULT TRUE,
-  ADD COLUMN IF NOT EXISTS ultimo_acceso TIMESTAMP;
+  ADD COLUMN IF NOT EXISTS ultimo_acceso TIMESTAMP,
+  ADD COLUMN IF NOT EXISTS creado_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP;
+-- =============================================================
+-- 004: Inventario con responsables (control de mercancía)
+-- =============================================================
+
+-- Rol de almacén: solo ve inventario, nunca sueldos ni expedientes
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                   WHERE conname = 'usuarios_rol_check'
+                     AND pg_get_constraintdef(oid) LIKE '%ALMACEN%') THEN
+        ALTER TABLE usuarios DROP CONSTRAINT IF EXISTS usuarios_rol_check;
+        ALTER TABLE usuarios ADD CONSTRAINT usuarios_rol_check
+            CHECK (rol IN ('SUPER_ADMIN', 'ADMIN_EMPRESA', 'CONTADOR', 'EMPLEADO', 'ALMACEN'));
+    END IF;
+END $$;
+
+CREATE TABLE IF NOT EXISTS almacenes (
+    id_almacen  SERIAL PRIMARY KEY,
+    id_empresa  INT NOT NULL REFERENCES empresas(id_empresa) ON DELETE CASCADE,
+    id_sucursal INT REFERENCES sucursales(id_sucursal) ON DELETE SET NULL,
+    nombre      VARCHAR(100) NOT NULL,
+    activo      BOOLEAN NOT NULL DEFAULT TRUE,
+    CONSTRAINT uk_almacen_nombre UNIQUE (id_empresa, nombre)
+);
+
+CREATE TABLE IF NOT EXISTS productos (
+    id_producto   SERIAL PRIMARY KEY,
+    id_empresa    INT NOT NULL REFERENCES empresas(id_empresa) ON DELETE CASCADE,
+    sku           VARCHAR(40) NOT NULL,
+    codigo_barras VARCHAR(40),
+    nombre        VARCHAR(150) NOT NULL,
+    categoria     VARCHAR(60),
+    unidad        VARCHAR(20) NOT NULL DEFAULT 'PZA',
+    costo         NUMERIC(12, 2) NOT NULL DEFAULT 0 CHECK (costo >= 0),
+    precio_venta  NUMERIC(12, 2) NOT NULL DEFAULT 0 CHECK (precio_venta >= 0),
+    stock_minimo  NUMERIC(12, 2) NOT NULL DEFAULT 0 CHECK (stock_minimo >= 0),
+    alto_riesgo   BOOLEAN NOT NULL DEFAULT FALSE, -- se propone en cada conteo de turno
+    activo        BOOLEAN NOT NULL DEFAULT TRUE,
+    creado_en     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_producto_sku UNIQUE (id_empresa, sku)
+);
+CREATE INDEX IF NOT EXISTS ix_productos_barras ON productos (id_empresa, codigo_barras);
+
+CREATE TABLE IF NOT EXISTS existencias (
+    id_almacen     INT NOT NULL REFERENCES almacenes(id_almacen) ON DELETE CASCADE,
+    id_producto    INT NOT NULL REFERENCES productos(id_producto) ON DELETE CASCADE,
+    cantidad       NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    actualizado_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id_almacen, id_producto)
+);
+
+CREATE TABLE IF NOT EXISTS conteos_inventario (
+    id_conteo            SERIAL PRIMARY KEY,
+    id_empresa           INT NOT NULL REFERENCES empresas(id_empresa) ON DELETE CASCADE,
+    id_almacen           INT NOT NULL REFERENCES almacenes(id_almacen) ON DELETE CASCADE,
+    fecha                DATE NOT NULL,
+    turno                VARCHAR(12) NOT NULL CHECK (turno IN ('MATUTINO', 'VESPERTINO', 'NOCTURNO')),
+    id_empleado_contador INT REFERENCES empleados(id_empleado) ON DELETE SET NULL,
+    id_usuario           INT REFERENCES usuarios(id_usuario) ON DELETE SET NULL,
+    estado               VARCHAR(10) NOT NULL DEFAULT 'ABIERTO' CHECK (estado IN ('ABIERTO', 'CERRADO')),
+    notas                TEXT,
+    creado_en            TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    cerrado_en           TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS ix_conteos_almacen ON conteos_inventario (id_almacen, fecha DESC);
+
+-- "esperado" se llena hasta cerrar el conteo: quien cuenta nunca lo ve (conteo ciego)
+CREATE TABLE IF NOT EXISTS conteos_detalle (
+    id_conteo      INT NOT NULL REFERENCES conteos_inventario(id_conteo) ON DELETE CASCADE,
+    id_producto    INT NOT NULL REFERENCES productos(id_producto) ON DELETE CASCADE,
+    contado        NUMERIC(12, 2),
+    esperado       NUMERIC(12, 2),
+    costo_unitario NUMERIC(12, 2),
+    PRIMARY KEY (id_conteo, id_producto)
+);
+
+CREATE TABLE IF NOT EXISTS movimientos_inventario (
+    id_movimiento           BIGSERIAL PRIMARY KEY,
+    id_empresa              INT NOT NULL REFERENCES empresas(id_empresa) ON DELETE CASCADE,
+    id_almacen              INT NOT NULL REFERENCES almacenes(id_almacen) ON DELETE CASCADE,
+    id_producto             INT NOT NULL REFERENCES productos(id_producto) ON DELETE CASCADE,
+    tipo                    VARCHAR(20) NOT NULL CHECK (tipo IN ('ENTRADA', 'VENTA', 'SALIDA', 'MERMA', 'AJUSTE',
+                                'TRASPASO_SALIDA', 'TRASPASO_ENTRADA', 'FALTANTE', 'SOBRANTE')),
+    signo                   SMALLINT NOT NULL CHECK (signo IN (1, -1)),
+    cantidad                NUMERIC(12, 2) NOT NULL CHECK (cantidad > 0),
+    costo_unitario          NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    existencia_resultante   NUMERIC(12, 2) NOT NULL,
+    id_empleado_responsable INT REFERENCES empleados(id_empleado) ON DELETE SET NULL,
+    id_usuario              INT REFERENCES usuarios(id_usuario) ON DELETE SET NULL,
+    id_conteo               INT REFERENCES conteos_inventario(id_conteo) ON DELETE SET NULL,
+    motivo                  TEXT,
+    referencia              VARCHAR(80),
+    evidencia_url           TEXT,
+    origen                  VARCHAR(12) NOT NULL DEFAULT 'MANUAL' CHECK (origen IN ('MANUAL', 'IMPORTADO', 'CONTEO')),
+    fecha_hora              TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS ix_mov_producto ON movimientos_inventario (id_producto, fecha_hora DESC);
+CREATE INDEX IF NOT EXISTS ix_mov_almacen ON movimientos_inventario (id_almacen, fecha_hora DESC);
+CREATE INDEX IF NOT EXISTS ix_mov_tipo ON movimientos_inventario (id_empresa, tipo, fecha_hora DESC);
+
+-- Los movimientos no se editan ni se borran: un error se corrige con otro movimiento (AJUSTE)
+CREATE OR REPLACE FUNCTION fn_movimientos_inmutables() RETURNS trigger AS $$
+BEGIN
+    RAISE EXCEPTION 'Los movimientos de inventario no se pueden modificar ni borrar; registra un ajuste';
+END;
+$$ LANGUAGE plpgsql;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'tr_movimientos_inmutables') THEN
+        CREATE TRIGGER tr_movimientos_inmutables
+            BEFORE UPDATE OR DELETE ON movimientos_inventario
+            FOR EACH ROW EXECUTE FUNCTION fn_movimientos_inmutables();
+    END IF;
+END $$;

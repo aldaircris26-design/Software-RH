@@ -4,9 +4,10 @@ import { api, sesion, onSesionExpirada } from '../services/api.js';
 const AuthContext = createContext(null);
 
 export const ROLES = {
-  SUPER_ADMIN: 'Dueño del despacho',
+  SUPER_ADMIN: 'Dirección general',
   CONTADOR: 'Contador',
-  ADMIN_EMPRESA: 'Admin. de empresa',
+  ADMIN_EMPRESA: 'RH / Administración',
+  ALMACEN: 'Almacén',
   EMPLEADO: 'Empleado',
 };
 

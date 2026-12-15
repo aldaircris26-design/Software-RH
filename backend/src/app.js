@@ -13,6 +13,7 @@ import alertasRoutes from './routes/alertas.routes.js';
 import iaRoutes from './routes/ia.routes.js';
 import usuariosRoutes from './routes/usuarios.routes.js';
 import respaldosRoutes from './routes/respaldos.routes.js';
+import inventarioRoutes from './routes/inventario.routes.js';
 
 const app = express();
 
@@ -53,6 +54,7 @@ app.use('/api/permisos', permisosRoutes);
 app.use('/api/nominas', nominasRoutes);
 app.use('/api/alertas', alertasRoutes);
 app.use('/api/ia', iaRoutes);
+app.use('/api/inventario', inventarioRoutes);
 app.use('/api/admin/respaldos', respaldosRoutes);
 app.use('/api/admin', usuariosRoutes);
 
