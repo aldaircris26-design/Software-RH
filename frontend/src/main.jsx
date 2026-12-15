@@ -5,6 +5,9 @@ import App from './App.jsx';
 import { AuthProvider } from './context/AuthContext.jsx';
 import { ToastProvider, ConfirmProvider } from './components/UI.jsx';
 import './styles.css';
+import { temaInicial } from './tema.js';
+
+temaInicial();
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

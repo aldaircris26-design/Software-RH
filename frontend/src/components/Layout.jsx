@@ -7,6 +7,7 @@ import {
 import { useAuth, ROLES } from '../context/AuthContext.jsx';
 import { api } from '../services/api.js';
 import SesionMonitor from './SesionMonitor.jsx';
+import BotonTema from './BotonTema.jsx';
 
 const STAFF = ['SUPER_ADMIN', 'CONTADOR', 'ADMIN_EMPRESA'];
 const INVENTARIO = ['SUPER_ADMIN', 'ADMIN_EMPRESA', 'ALMACEN'];
@@ -51,6 +52,22 @@ export default function Layout() {
     if (!veAlertas) return;
     api.alertas({ revisada: 'false' }).then((l) => setPendientes(l.length)).catch(() => {});
   }, [pathname, veAlertas]);
+
+  // En celular las tablas se vuelven tarjetas: cada celda toma el nombre de su columna
+  useEffect(() => {
+    const contenido = document.querySelector('.content');
+    if (!contenido) return undefined;
+    const etiquetar = () => contenido.querySelectorAll('table').forEach((t) => {
+      const titulos = [...t.querySelectorAll(':scope > thead th')].map((th) => th.textContent.trim());
+      t.querySelectorAll(':scope > tbody > tr').forEach((tr) => {
+        [...tr.children].forEach((td, i) => { if (titulos[i] !== undefined && td.dataset.label !== titulos[i]) td.dataset.label = titulos[i]; });
+      });
+    });
+    etiquetar();
+    const obs = new MutationObserver(etiquetar);
+    obs.observe(contenido, { childList: true, subtree: true });
+    return () => obs.disconnect();
+  }, []);
 
   const grupos = esEmpleado
     ? [[
@@ -98,6 +115,7 @@ export default function Layout() {
               {pendientes ? <><b>{pendientes}</b><span className="chip-texto"> por revisar</span></> : <span className="chip-texto">Nómina sin alertas</span>}
             </Link>
           )}
+          <BotonTema />
           <NavLink to="/perfil" className="user-card" title="Mi perfil">
             <span className="avatar">{iniciales(usuario.nombre)}</span>
             <span>

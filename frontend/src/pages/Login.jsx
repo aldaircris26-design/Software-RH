@@ -3,6 +3,7 @@ import { LogIn, Info } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { CampoPassword } from '../components/CampoPassword.jsx';
 import { Girando } from '../components/UI.jsx';
+import BotonTema from '../components/BotonTema.jsx';
 
 // Una corrida de auditoría de ejemplo, línea por línea: la pieza memorable del inicio de sesión
 const LINEAS = [
@@ -56,6 +57,7 @@ export default function Login() {
 
   return (
     <div className="login">
+      <BotonTema className="login-tema" />
       <section className="login-form">
         <div className="brand">
           <span className="brand-mark">RH</span>
