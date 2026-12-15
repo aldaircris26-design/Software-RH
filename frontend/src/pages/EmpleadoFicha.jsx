@@ -1,11 +1,11 @@
-import { ArrowLeft, FileText, Star } from 'lucide-react';
+import { ArrowLeft, Check, FileText, Star, UserMinus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useParams, useLocation } from 'react-router-dom';
 import { api } from '../services/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import Badge from '../components/Badge.jsx';
-import { Cargando, ErrorCarga } from '../components/UI.jsx';
-import { nombreCompleto, fecha, dinero, iniciales } from '../utils.js';
+import { Cargando, ErrorCarga, Girando, Modal, useAviso } from '../components/UI.jsx';
+import { nombreCompleto, fecha, dinero, iniciales, hoyISO } from '../utils.js';
 
 const Dato = ({ label, children, mono }) => (
   <div className="dato">
@@ -19,12 +19,14 @@ export default function EmpleadoFicha() {
   const { state } = useLocation();
   const { usuario } = useAuth();
   const esEmpleado = usuario.rol === 'EMPLEADO';
+  const esStaff = ['SUPER_ADMIN', 'CONTADOR', 'ADMIN_EMPRESA'].includes(usuario.rol);
+  const administra = ['SUPER_ADMIN', 'ADMIN_EMPRESA'].includes(usuario.rol);
   const [e, setE] = useState(null);
   const [error, setError] = useState('');
+  const [baja, setBaja] = useState(false);
 
-  useEffect(() => {
-    api.empleado(id).then(setE).catch((err) => setError(err.message));
-  }, [id]);
+  const cargar = () => api.empleado(id).then(setE).catch((err) => setError(err.message));
+  useEffect(() => { cargar(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (error) return <ErrorCarga error={error} />;
   if (!e) return <section className="card"><Cargando filas={6} /></section>;
@@ -47,8 +49,13 @@ export default function EmpleadoFicha() {
         <div className="head-actions">
           <Badge>{e.estatus}</Badge>
           {esEmpleado && <Link to="/permisos" className="btn primary">Solicitar permiso</Link>}
+          {administra && e.estatus !== 'BAJA' && <button className="btn" onClick={() => setBaja(true)}><UserMinus /> Dar de baja</button>}
         </div>
       </header>
+
+      {e.estatus === 'BAJA' && e.fecha_baja && (
+        <div className="info-box">Baja el {fecha(e.fecha_baja)}{e.motivo_baja && ` · ${MOTIVOS[e.motivo_baja] ?? e.motivo_baja}`}{e.nota_baja && ` · ${e.nota_baja}`}</div>
+      )}
 
       {c?.vencido && (
         <div className="alert-box">
@@ -123,13 +130,111 @@ export default function EmpleadoFicha() {
         </section>
       </div>
 
+      {esStaff && <ChecklistDocumentos idEmpleado={e.id_empleado} editable={administra} />}
+
       {(e.expedientes_digitales?.length > 0 || e.evaluaciones_desempeno?.length > 0) && (
         <div className="grid-2">
           <DocumentosJsonb titulo="Expediente digital" icono={FileText} docs={e.expedientes_digitales} vacio="Sin documentos en el expediente." />
           <DocumentosJsonb titulo="Evaluaciones de desempeño" icono={Star} docs={e.evaluaciones_desempeno} vacio="Sin evaluaciones registradas." />
         </div>
       )}
+
+      {baja && <DarDeBaja empleado={e} onCerrar={() => setBaja(false)} onHecho={() => { setBaja(false); cargar(); }} />}
     </>
+  );
+}
+
+const MOTIVOS = { RENUNCIA: 'Renuncia voluntaria', FIN_CONTRATO: 'Fin de contrato', DESPIDO_JUSTIFICADO: 'Despido justificado', DESPIDO_INJUSTIFICADO: 'Despido injustificado' };
+
+// Documentos obligatorios del expediente (se marcan como entregados)
+function ChecklistDocumentos({ idEmpleado, editable }) {
+  const aviso = useAviso();
+  const [docs, setDocs] = useState(null);
+  const [guardando, setGuardando] = useState('');
+  useEffect(() => { api.documentosEmpleado(idEmpleado).then(setDocs).catch(() => setDocs([])); }, [idEmpleado]);
+  async function marcar(d) {
+    setGuardando(d.tipo);
+    try {
+      await api.marcarDocumento(idEmpleado, d.tipo, !d.entregado_en);
+      setDocs(await api.documentosEmpleado(idEmpleado));
+    } catch (err) { aviso(err.message, 'error'); } finally { setGuardando(''); }
+  }
+  if (!docs) return <section className="card"><Cargando filas={3} /></section>;
+  const faltan = docs.filter((d) => !d.entregado_en).length;
+  return (
+    <section className="card">
+      <div className="card-head">
+        <h2>Documentos del expediente</h2>
+        <Badge tono={faltan ? 'warn' : 'ok'}>{faltan ? `Faltan ${faltan}` : 'Completo'}</Badge>
+      </div>
+      <ul className="checklist">
+        {docs.map((d) => (
+          <li key={d.tipo} className={d.entregado_en ? 'hecho' : ''}>
+            <button className="check" disabled={!editable || guardando === d.tipo} onClick={() => marcar(d)}
+              aria-pressed={Boolean(d.entregado_en)} aria-label={`${d.nombre}: ${d.entregado_en ? 'entregado' : 'pendiente'}`}>
+              {guardando === d.tipo ? <Girando /> : d.entregado_en && <Check />}
+            </button>
+            <span>{d.nombre}</span>
+            <small className="muted">{d.entregado_en ? `Entregado el ${fecha(d.entregado_en)}` : 'Pendiente'}</small>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+// Baja con cálculo del finiquito y lista de pendientes
+function DarDeBaja({ empleado, onCerrar, onHecho }) {
+  const aviso = useAviso();
+  const [f, setF] = useState({ motivo: 'RENUNCIA', fecha_baja: hoyISO(), nota: '' });
+  const [previa, setPrevia] = useState(null);
+  const [errorPrevia, setErrorPrevia] = useState('');
+  const [guardando, setGuardando] = useState(false);
+  useEffect(() => {
+    setPrevia(null);
+    api.previaBaja(empleado.id_empleado, { motivo: f.motivo, fecha_baja: f.fecha_baja })
+      .then((p) => { setPrevia(p); setErrorPrevia(''); }).catch((err) => setErrorPrevia(err.message));
+  }, [empleado.id_empleado, f.motivo, f.fecha_baja]);
+  async function confirmar() {
+    setGuardando(true);
+    try { await api.darDeBaja(empleado.id_empleado, f); aviso('Baja registrada; su acceso al sistema quedó desactivado'); onHecho(); } catch (err) { aviso(err.message, 'error'); setGuardando(false); }
+  }
+  return (
+    <Modal titulo={`Dar de baja a ${nombreCompleto(empleado)}`} onCerrar={onCerrar} ancho
+      pie={<><button className="btn" onClick={onCerrar}>Cancelar</button>
+        <button className="btn danger" onClick={confirmar} disabled={guardando || !previa}>{guardando && <Girando />} Registrar baja</button></>}>
+      <div className="form-grid">
+        <label className="field"><span>Motivo</span>
+          <select value={f.motivo} onChange={(ev) => setF({ ...f, motivo: ev.target.value })}>
+            {Object.entries(previa?.motivos ?? MOTIVOS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+        </label>
+        <label className="field"><span>Último día laborado</span>
+          <input type="date" value={f.fecha_baja} onChange={(ev) => setF({ ...f, fecha_baja: ev.target.value })} />
+        </label>
+      </div>
+      <label className="field" style={{ marginTop: 14 }}><span>Nota interna</span>
+        <input value={f.nota} onChange={(ev) => setF({ ...f, nota: ev.target.value })} placeholder="Opcional" />
+      </label>
+
+      {errorPrevia ? <div className="alert-box top">{errorPrevia}</div> : !previa ? <Cargando filas={3} /> : (
+        <div className="finiquito">
+          <h3>{f.motivo === 'DESPIDO_INJUSTIFICADO' ? 'Liquidación estimada' : 'Finiquito estimado'}</h3>
+          <table className="compact">
+            <tbody>
+              {previa.conceptos.map((c) => (
+                <tr key={c.concepto}><td>{c.concepto}</td><td className="num">{dinero(c.monto)}</td></tr>
+              ))}
+              {previa.saldo_prestamo > 0 && <tr><td>Saldo de préstamo por descontar</td><td className="num">−{dinero(previa.saldo_prestamo)}</td></tr>}
+              <tr className="total"><td>Total</td><td className="num">{dinero(previa.total)}</td></tr>
+            </tbody>
+          </table>
+          <small className="muted block">{previa.nota}</small>
+          <h3>Pendientes</h3>
+          <ul className="pendientes">{previa.pendientes.map((p) => <li key={p}>{p}</li>)}</ul>
+        </div>
+      )}
+    </Modal>
   );
 }
 

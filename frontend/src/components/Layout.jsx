@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, Users, CalendarCheck, CalendarClock, Banknote, Sparkles, FolderTree,
-  ShieldCheck, DatabaseBackup, LogOut, IdCard, X, Info, ShieldAlert, Boxes, ClipboardCheck, SearchCheck, Palmtree,
+  ShieldCheck, DatabaseBackup, LogOut, IdCard, X, Info, ShieldAlert, Boxes, ClipboardCheck, SearchCheck, Palmtree, HeartHandshake,
 } from 'lucide-react';
 import { useAuth, ROLES } from '../context/AuthContext.jsx';
 import { api } from '../services/api.js';
@@ -20,6 +20,7 @@ const GRUPOS = [
     { to: '/empleados', label: 'Empleados', icono: Users, roles: STAFF },
     { to: '/asistencias', label: 'Asistencias', icono: CalendarCheck, roles: STAFF },
     { to: '/permisos', label: 'Permisos', icono: CalendarClock, roles: STAFF },
+    { to: '/rh', label: 'RH', titulo: 'Recursos humanos', icono: HeartHandshake, roles: STAFF },
   ],
   [
     { to: '/nominas', label: 'Nóminas', icono: Banknote, roles: STAFF },

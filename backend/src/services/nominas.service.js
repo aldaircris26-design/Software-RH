@@ -1,4 +1,5 @@
 import { pool } from '../config/db.js';
+import { aplicarAbonos, descuentosPrestamo, horasExtra, primasVacacionales } from './rh.service.js';
 import * as alertas from './alertas.service.js';
 
 export async function listar({ id_empresa }, alcance) {
@@ -115,6 +116,28 @@ export async function generarSueldos(n) {
                            AND a.fecha BETWEEN $3 AND $4) f ON TRUE
       WHERE e.id_empresa = $2 AND e.estatus = 'ACTIVO' AND e.fecha_ingreso <= $4`,
       [n.id_nomina, n.id_empresa, n.fecha_inicio, n.fecha_fin, p001.id_concepto]);
+
+    // Conceptos automáticos: horas extra (dobles/triples), prima vacacional y descuento de préstamos
+    const { rows: cods } = await client.query(
+      "SELECT id_concepto, codigo FROM conceptos_nomina WHERE codigo IN ('P003', 'P004', 'P005', 'D003')");
+    const id = Object.fromEntries(cods.map((c) => [c.codigo, c.id_concepto]));
+    if (cods.length === 4) {
+      await client.query('DELETE FROM nominas_detalles WHERE id_nomina = $1 AND id_concepto = ANY($2)',
+        [n.id_nomina, Object.values(id)]);
+      const activos = new Set((await client.query(`SELECT id_empleado FROM nominas_detalles WHERE id_nomina = $1`, [n.id_nomina])).rows.map((r) => r.id_empleado));
+      const linea = (idEmp, concepto, monto) => (activos.has(idEmp) && monto > 0
+        ? client.query('INSERT INTO nominas_detalles (id_nomina, id_empleado, id_concepto, monto) VALUES ($1, $2, $3, $4)',
+          [n.id_nomina, idEmp, concepto, Math.round(monto * 100) / 100]) : null);
+      for (const h of await horasExtra(client, n.id_empresa, n.fecha_inicio, n.fecha_fin)) {
+        await linea(h.id_empleado, id.P003, h.monto_dobles);
+        await linea(h.id_empleado, id.P004, h.monto_triples);
+      }
+      for (const [idEmp, monto] of await primasVacacionales(client, n.id_empresa, n.fecha_inicio, n.fecha_fin)) {
+        await linea(idEmp, id.P005, monto);
+      }
+      const dias = Math.round((new Date(`${n.fecha_fin}T12:00:00`) - new Date(`${n.fecha_inicio}T12:00:00`)) / 864e5) + 1;
+      for (const d of await descuentosPrestamo(client, n.id_empresa, dias)) await linea(d.id_empleado, id.D003, d.monto);
+    }
     await client.query('COMMIT');
     return rowCount;
   } catch (e) {
@@ -126,9 +149,21 @@ export async function generarSueldos(n) {
 }
 
 export async function cambiarEstatus(id, estatus) {
-  const { rows } = await pool.query(
-    'UPDATE nominas_cabecera SET estatus = $2 WHERE id_nomina = $1 RETURNING *', [id, estatus]);
-  return rows[0];
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows } = await client.query(
+      'UPDATE nominas_cabecera SET estatus = $2 WHERE id_nomina = $1 RETURNING *', [id, estatus]);
+    // Al pagar, los descuentos de préstamo se abonan al saldo de cada préstamo
+    if (estatus === 'PAGADA') await aplicarAbonos(client, id);
+    await client.query('COMMIT');
+    return rows[0];
+  } catch (e) {
+    await client.query('ROLLBACK');
+    throw e;
+  } finally {
+    client.release();
+  }
 }
 
 export async function alertasAltasPendientes(id) {

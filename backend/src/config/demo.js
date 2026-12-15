@@ -458,3 +458,92 @@ export async function cargarDemo(client) {
 
   return { empleados: Object.keys(emp).length, movimientos: movs.length, conteos: new Set(conteosFilas.map((c) => c[0])).size };
 }
+
+// Extras de Recursos Humanos para la demo (se aplican también a una demo ya cargada)
+export async function cargarDemoRH(client) {
+  const { rows: emps } = await client.query(`
+    SELECT e.id_empleado, e.id_empresa, e.id_sucursal, e.id_puesto, e.correo_institucional, e.curp, e.rfc
+    FROM empleados e JOIN empresas em ON em.id_empresa = e.id_empresa
+    WHERE em.rfc IN ('CVV150301AB1', 'DVV180715QX2', 'SAV190110KL3')`);
+  if (!emps.length) return null;
+  const por = (prefijo) => emps.find((e) => e.correo_institucional?.startsWith(prefijo));
+  const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+
+  // Una cajera nueva en periodo de prueba (12 días)
+  const erika = por('erika.');
+  let sofia = por('sofia.');
+  if (!sofia && erika) {
+    const id = identidad('Sofía', 'Morales', 'Pineda', '2003-11-02', 'M', 16);
+    const ingreso = ymd(sumarDias(hoy, -12));
+    const { rows: [x] } = await client.query(`
+      INSERT INTO empleados (id_empresa, id_puesto, id_sucursal, numero_empleado, nombres, primer_apellido, segundo_apellido,
+                             curp, rfc, nss, correo_institucional, fecha_ingreso)
+      VALUES ($1, $2, $3, 'VV-016', 'Sofía', 'Morales', 'Pineda', $4, $5, $6, 'sofia.morales@valleverde.mx', $7)
+      RETURNING id_empleado, id_empresa`, [erika.id_empresa, erika.id_puesto, erika.id_sucursal, id.curp, id.rfc, id.nss, ingreso]);
+    await client.query(`INSERT INTO contratos (id_empleado, tipo_contrato, fecha_inicio, fecha_fin, salario_diario, salario_diario_integrado)
+      VALUES ($1, 'DETERMINADO', $2, $3, 316.67, 332.28)`, [x.id_empleado, ingreso, ymd(sumarDias(hoy, 78))]);
+    sofia = { ...x, correo_institucional: 'sofia.morales@valleverde.mx' };
+  }
+
+  // Contrato temporal de Erika que vence en 18 días
+  if (erika) {
+    await client.query(`UPDATE contratos SET tipo_contrato = 'DETERMINADO', fecha_fin = $2
+      WHERE id_contrato = (SELECT id_contrato FROM contratos WHERE id_empleado = $1 ORDER BY fecha_inicio DESC LIMIT 1)`,
+    [erika.id_empleado, ymd(sumarDias(hoy, 18))]);
+  }
+
+  // Cumpleaños próximo de Laura (la CURP guarda la fecha de nacimiento)
+  const laura = por('laura.');
+  if (laura) {
+    const f = sumarDias(hoy, 4);
+    const aammdd = `94${String(f.getMonth() + 1).padStart(2, '0')}${String(f.getDate()).padStart(2, '0')}`;
+    await client.query('UPDATE empleados SET curp = $2, rfc = $3 WHERE id_empleado = $1',
+      [laura.id_empleado, laura.curp.slice(0, 4) + aammdd + laura.curp.slice(10), laura.rfc.slice(0, 4) + aammdd + laura.rfc.slice(10)]);
+  }
+
+  // Documentos del expediente: casi todos completos, con algunos faltantes
+  const TODOS = ['INE', 'CURP', 'ACTA_NACIMIENTO', 'COMPROBANTE_DOMICILIO', 'CONSTANCIA_FISCAL', 'CONTRATO_FIRMADO'];
+  const FALTAN = { 'fernando.': ['CONTRATO_FIRMADO', 'COMPROBANTE_DOMICILIO'], 'erika.': ['CONSTANCIA_FISCAL'],
+    'hugo.': ['INE'], 'sofia.': ['ACTA_NACIMIENTO', 'CONSTANCIA_FISCAL', 'CONTRATO_FIRMADO'] };
+  for (const e of [...emps, ...(sofia && !emps.includes(sofia) ? [sofia] : [])]) {
+    const faltan = Object.entries(FALTAN).find(([k]) => e.correo_institucional?.startsWith(k))?.[1] ?? [];
+    for (const t of TODOS.filter((x) => !faltan.includes(x))) {
+      await client.query(`INSERT INTO documentos_empleado (id_empleado, tipo, entregado_en) VALUES ($1, $2, $3)
+        ON CONFLICT DO NOTHING`, [e.id_empleado, t, ymd(sumarDias(hoy, -entero(20, 400)))]);
+    }
+  }
+
+  // Préstamo al chofer: $3,000 a $500 por quincena, con un abono ya aplicado
+  const julio = por('julio.');
+  if (julio) {
+    const { rows: [p] } = await client.query(`
+      INSERT INTO prestamos_empleado (id_empleado, monto, descuento_periodo, saldo, motivo, fecha_otorgado)
+      VALUES ($1, 3000, 500, 2500, 'Adelanto para reparación de su motocicleta', $2) RETURNING id_prestamo`,
+    [julio.id_empleado, ymd(sumarDias(hoy, -40))]);
+    const { rows: [n] } = await client.query(`SELECT id_nomina FROM nominas_cabecera WHERE id_empresa = $1 AND estatus = 'PAGADA'
+      ORDER BY fecha_fin DESC LIMIT 1`, [julio.id_empresa]);
+    if (n) await client.query('INSERT INTO prestamos_abonos (id_prestamo, id_nomina, monto, fecha) VALUES ($1, $2, 500, $3)',
+      [p.id_prestamo, n.id_nomina, ymd(sumarDias(hoy, -14))]);
+  }
+
+  // Horas extra del jefe de almacén en los últimos 10 días
+  const raul = por('raul.');
+  if (raul) {
+    await client.query(`UPDATE asistencias SET hora_salida = CASE WHEN EXTRACT(DOW FROM fecha) IN (2, 4) THEN TIME '19:40' ELSE TIME '18:40' END
+      WHERE id_empleado = $1 AND fecha > CURRENT_DATE - 10 AND estatus IN ('ASISTENCIA', 'RETARDO')`, [raul.id_empleado]);
+  }
+
+  // Vacaciones aprobadas dentro de la quincena actual (genera prima vacacional)
+  const gabriel = por('gabriel.');
+  if (gabriel) {
+    let ini = sumarDias(hoy, -6); while (ini.getDay() === 0 || ini.getDay() === 6) ini = sumarDias(ini, 1);
+    const fin = sumarDias(ini, 1);
+    await client.query(`INSERT INTO solicitudes_permisos (id_empleado, tipo, fecha_inicio, fecha_fin, estado_aprobacion)
+      VALUES ($1, 'VACACIONES', $2, $3, 'APROBADO')`, [gabriel.id_empleado, ymd(ini), ymd(fin)]);
+    await client.query(`UPDATE asistencias SET estatus = 'VACACIONES', hora_entrada = NULL, hora_salida = NULL
+      WHERE id_empleado = $1 AND fecha BETWEEN $2 AND $3`, [gabriel.id_empleado, ymd(ini), ymd(fin)]);
+  }
+  return true;
+}
+
+const entero = (min, max) => min + Math.floor(Math.random() * (max - min + 1));

@@ -21,6 +21,7 @@ import Conteos from './pages/Conteos.jsx';
 import ConteoDetalle from './pages/ConteoDetalle.jsx';
 import Faltantes from './pages/Faltantes.jsx';
 import MiPortal from './pages/MiPortal.jsx';
+import RecursosHumanos from './pages/RecursosHumanos.jsx';
 
 const STAFF = ['SUPER_ADMIN', 'CONTADOR', 'ADMIN_EMPRESA'];
 const INVENTARIO = ['SUPER_ADMIN', 'ADMIN_EMPRESA', 'ALMACEN'];
@@ -59,6 +60,7 @@ export default function App() {
         <Route path="/catalogos" element={<Solo roles={STAFF}><Catalogos /></Solo>} />
         <Route path="/asistencias" element={<Solo roles={STAFF}><Asistencias /></Solo>} />
         <Route path="/permisos" element={<Permisos />} />
+        <Route path="/rh" element={<Solo roles={STAFF}><RecursosHumanos /></Solo>} />
         <Route path="/nominas" element={<Solo roles={STAFF}><Nominas /></Solo>} />
         <Route path="/nominas/:id" element={<Solo roles={STAFF}><NominaDetalle /></Solo>} />
         <Route path="/alertas" element={<Solo roles={STAFF}><Alertas /></Solo>} />

@@ -389,3 +389,85 @@ BEGIN
             FOR EACH ROW EXECUTE FUNCTION fn_movimientos_inmutables();
     END IF;
 END $$;
+
+-- =============================================================
+-- 005: Recursos Humanos (calendario de pago, préstamos, documentos, bajas)
+-- =============================================================
+
+-- Cómo y cuándo paga cada empresa
+ALTER TABLE empresas
+  ADD COLUMN IF NOT EXISTS periodicidad_pago VARCHAR(12) NOT NULL DEFAULT 'QUINCENAL',
+  ADD COLUMN IF NOT EXISTS dia_pago SMALLINT NOT NULL DEFAULT 5,          -- semanal/catorcenal: 1 = lunes … 7 = domingo
+  ADD COLUMN IF NOT EXISTS fecha_base_pago DATE,                         -- catorcenal: un día de pago conocido
+  ADD COLUMN IF NOT EXISTS dias_corte SMALLINT NOT NULL DEFAULT 2;        -- días hábiles antes del pago para cerrar incidencias
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_empresas_periodicidad') THEN
+        ALTER TABLE empresas ADD CONSTRAINT ck_empresas_periodicidad
+            CHECK (periodicidad_pago IN ('SEMANAL', 'CATORCENAL', 'QUINCENAL'));
+    END IF;
+END $$;
+
+-- Nóminas extraordinarias (aguinaldo, finiquitos)
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'nominas_cabecera_tipo_periodo_check'
+                   AND pg_get_constraintdef(oid) LIKE '%EXTRAORDINARIA%') THEN
+        ALTER TABLE nominas_cabecera DROP CONSTRAINT IF EXISTS nominas_cabecera_tipo_periodo_check;
+        ALTER TABLE nominas_cabecera ADD CONSTRAINT nominas_cabecera_tipo_periodo_check
+            CHECK (tipo_periodo IN ('SEMANAL', 'CATORCENAL', 'QUINCENAL', 'MENSUAL', 'EXTRAORDINARIA'));
+    END IF;
+END $$;
+
+-- Bajas
+ALTER TABLE empleados
+  ADD COLUMN IF NOT EXISTS fecha_baja DATE,
+  ADD COLUMN IF NOT EXISTS motivo_baja VARCHAR(30),
+  ADD COLUMN IF NOT EXISTS nota_baja TEXT;
+
+-- Valores oficiales que cambian cada año (no se escriben en el código)
+CREATE TABLE IF NOT EXISTS parametros_anuales (
+    anio                 INT PRIMARY KEY,
+    salario_minimo       NUMERIC(10, 2) NOT NULL,
+    salario_minimo_zlfn  NUMERIC(10, 2) NOT NULL
+);
+INSERT INTO parametros_anuales (anio, salario_minimo, salario_minimo_zlfn) VALUES (2026, 315.04, 440.87)
+ON CONFLICT (anio) DO NOTHING;
+
+INSERT INTO conceptos_nomina (codigo, nombre, tipo) VALUES
+('P003', 'Horas extra dobles', 'PERCEPCION'),
+('P004', 'Horas extra triples', 'PERCEPCION'),
+('P005', 'Prima vacacional', 'PERCEPCION'),
+('P006', 'Aguinaldo', 'PERCEPCION'),
+('D003', 'Descuento por préstamo', 'DEDUCCION')
+ON CONFLICT (codigo) DO NOTHING;
+
+-- Préstamos y adelantos al empleado
+CREATE TABLE IF NOT EXISTS prestamos_empleado (
+    id_prestamo        SERIAL PRIMARY KEY,
+    id_empleado        INT NOT NULL REFERENCES empleados(id_empleado) ON DELETE CASCADE,
+    monto              NUMERIC(12, 2) NOT NULL CHECK (monto > 0),
+    descuento_periodo  NUMERIC(12, 2) NOT NULL CHECK (descuento_periodo > 0),
+    saldo              NUMERIC(12, 2) NOT NULL CHECK (saldo >= 0),
+    motivo             TEXT,
+    fecha_otorgado     DATE NOT NULL DEFAULT CURRENT_DATE,
+    estado             VARCHAR(12) NOT NULL DEFAULT 'ACTIVO' CHECK (estado IN ('ACTIVO', 'LIQUIDADO', 'CANCELADO')),
+    id_usuario         INT REFERENCES usuarios(id_usuario) ON DELETE SET NULL,
+    creado_en          TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS prestamos_abonos (
+    id_abono     SERIAL PRIMARY KEY,
+    id_prestamo  INT NOT NULL REFERENCES prestamos_empleado(id_prestamo) ON DELETE CASCADE,
+    id_nomina    INT REFERENCES nominas_cabecera(id_nomina) ON DELETE SET NULL,
+    monto        NUMERIC(12, 2) NOT NULL,
+    fecha        DATE NOT NULL DEFAULT CURRENT_DATE
+);
+
+-- Documentos del expediente que RH marca como entregados
+CREATE TABLE IF NOT EXISTS documentos_empleado (
+    id_empleado   INT NOT NULL REFERENCES empleados(id_empleado) ON DELETE CASCADE,
+    tipo          VARCHAR(30) NOT NULL,
+    entregado_en  DATE NOT NULL DEFAULT CURRENT_DATE,
+    id_usuario    INT REFERENCES usuarios(id_usuario) ON DELETE SET NULL,
+    PRIMARY KEY (id_empleado, tipo)
+);

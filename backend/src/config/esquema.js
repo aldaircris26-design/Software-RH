@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { pool } from './db.js';
-import { cargarDemo } from './demo.js';
+import { cargarDemo, cargarDemoRH } from './demo.js';
 
 const SQL_ESQUEMA = new URL('../../../database/schema.sql', import.meta.url);
 /*
@@ -60,6 +60,9 @@ export async function asegurarEsquema() {
         const r = await cargarDemo(client);
         console.log(`🧪 Datos de demostración cargados: ${r.empleados} empleados, ${r.movimientos} movimientos, ${r.conteos} conteos`);
       }
+      const rh = await client.query(
+        "INSERT INTO migraciones_app (nombre) VALUES ('demo-valle-verde-rh-v1') ON CONFLICT DO NOTHING");
+      if (rh.rowCount && await cargarDemoRH(client)) console.log('🧪 Datos de RH de la demostración agregados');
     }
     await client.query('COMMIT');
   } catch (e) {

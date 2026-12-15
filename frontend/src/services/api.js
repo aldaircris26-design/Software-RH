@@ -75,6 +75,7 @@ const qs = (params = {}) => {
 
 const post = (path, body) => request(path, { method: 'POST', body });
 const patch = (path, body) => request(path, { method: 'PATCH', body });
+const put = (path, body) => request(path, { method: 'PUT', body });
 
 export const api = {
   login: (correo, password) => post('/auth/login', { correo, password }),
@@ -120,6 +121,21 @@ export const api = {
   permisos: (filtros) => request(`/permisos${qs(filtros)}`),
   saldoVacaciones: (id) => request(`/permisos/saldo/${id}`),
   misRecibos: () => request('/nominas/mis-recibos'),
+  miPago: () => request('/rh/mi-pago'),
+
+  rhAvisos: () => request('/rh/avisos'),
+  rhIndicadores: () => request('/rh/indicadores'),
+  calendarioPagos: () => request('/rh/calendario'),
+  configurarPago: (idEmpresa, d) => patch(`/rh/empresas/${idEmpresa}/pago`, d),
+  aguinaldo: (anio) => request(`/rh/aguinaldo${qs({ anio })}`),
+  generarAguinaldo: (idEmpresa, anio) => post(`/rh/aguinaldo/${idEmpresa}`, { anio }),
+  prestamos: () => request('/rh/prestamos'),
+  crearPrestamo: (d) => post('/rh/prestamos', d),
+  cancelarPrestamo: (id) => post(`/rh/prestamos/${id}/cancelar`, {}),
+  documentosEmpleado: (id) => request(`/rh/documentos/${id}`),
+  marcarDocumento: (id, tipo, entregado) => put(`/rh/documentos/${id}`, { tipo, entregado }),
+  previaBaja: (id, d) => request(`/rh/bajas/${id}${qs(d)}`),
+  darDeBaja: (id, d) => post(`/rh/bajas/${id}`, d),
   reciboPDF: (idNomina, idEmpleado) => descargar(`/nominas/${idNomina}/recibos/${idEmpleado}/pdf`, { method: 'GET', nombrePorDefecto: 'recibo.pdf' }),
   recibosPDF: (idNomina) => descargar(`/nominas/${idNomina}/recibos-pdf`, { method: 'GET', nombrePorDefecto: 'recibos.pdf' }),
   crearPermiso: (d) => post('/permisos', d),

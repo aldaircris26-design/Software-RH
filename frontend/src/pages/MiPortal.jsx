@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarHeart, FileDown, IdCard, Palmtree, Send } from 'lucide-react';
+import { Banknote, CalendarHeart, FileDown, Gift, IdCard, Palmtree, Send } from 'lucide-react';
 import { api } from '../services/api.js';
 import { useCarga } from '../hooks.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -99,12 +99,47 @@ function PedirDias({ saldo, onEnviado }) {
   );
 }
 
+const PERIODOS = { SEMANAL: 'semanal', CATORCENAL: 'catorcenal', QUINCENAL: 'quincenal' };
+const faltan = (iso) => Math.round((new Date(`${iso}T12:00:00`) - new Date(`${hoyISO()}T12:00:00`)) / 864e5);
+const cuando = (iso) => { const d = faltan(iso); return d === 0 ? 'Hoy' : d === 1 ? 'Mañana' : `En ${d} días`; };
+
+function ProximoPago({ pago }) {
+  const p = pago.proximo;
+  const ag = pago.aguinaldo;
+  const mostrarAguinaldo = ag.estimado > 0 && faltan(ag.fecha_limite) >= -10;
+  return (
+    <section className="card proximo-pago">
+      <div className="pago-principal">
+        <span className="icono"><Banknote aria-hidden="true" /></span>
+        <div>
+          <span className="muted">Tu próximo pago ({PERIODOS[pago.periodicidad]})</span>
+          <strong>{cuando(p.fecha_pago)} · {fecha(p.fecha_pago)}</strong>
+          <small className="block">
+            Periodo del {fecha(p.inicio)} al {fecha(p.fin)}{p.movido && ' · se adelantó por día inhábil'}
+            {p.nomina?.estatus === 'PAGADA' ? ' · ya está pagado' : p.nomina ? ' · tu nómina ya está calculada' : ''}
+          </small>
+        </div>
+      </div>
+      {mostrarAguinaldo && (
+        <div className="pago-extra">
+          <Gift aria-hidden="true" />
+          <span>
+            Aguinaldo {ag.anio}: <strong className="num">{dinero(ag.estimado)}</strong> ({ag.dias} días)
+            <small className="block">{ag.nomina?.estatus === 'PAGADA' ? 'Ya se pagó' : `Se paga a más tardar el ${fecha(ag.fecha_limite)}`}</small>
+          </span>
+        </div>
+      )}
+    </section>
+  );
+}
+
 export default function MiPortal() {
   const { usuario } = useAuth();
   const aviso = useAviso();
   const saldo = useCarga(() => api.saldoVacaciones(usuario.id_empleado), [usuario.id_empleado]);
   const solicitudes = useCarga(() => api.permisos(), []);
   const recibos = useCarga(() => api.misRecibos(), []);
+  const pago = useCarga(() => api.miPago(), []);
   const [bajando, setBajando] = useState(null);
   const misSolicitudes = useMemo(() => (solicitudes.datos ?? []).filter((s) => s.id_empleado === usuario.id_empleado).slice(0, 6),
     [solicitudes.datos, usuario.id_empleado]);
@@ -125,6 +160,8 @@ export default function MiPortal() {
           <Link className="btn" to={`/empleados/${usuario.id_empleado}`}><IdCard /> Mi ficha</Link>
         </div>
       </header>
+
+      {pago.datos && <ProximoPago pago={pago.datos} />}
 
       <div className="grid-2">
         {saldo.error ? <ErrorCarga error={saldo.error} reintentar={saldo.recargar} /> : !saldo.datos
