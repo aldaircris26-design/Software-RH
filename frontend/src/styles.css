@@ -1021,20 +1021,41 @@ tr.inactivo td { color: var(--tinta-3); }
 .menu-seccion.abierta .menu-cabeza .flecha { transform: rotate(180deg); }
 .menu-seccion.actual .menu-cabeza > svg:first-child { color: var(--sello); }
 .menu-cabeza .punto { width: 8px; height: 8px; border-radius: 50%; background: var(--rojo); flex: none; }
-.menu-hijos { display: grid; gap: 1px; margin: 2px 0 8px 19px; padding-left: 10px; border-left: 1px solid var(--linea); }
+.menu-hijos { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.22s ease, opacity 0.18s ease; opacity: 0; }
+.menu-seccion.abierta .menu-hijos { grid-template-rows: 1fr; opacity: 1; }
+.menu-hijos-dentro { min-height: 0; overflow: hidden; display: grid; gap: 1px; margin-left: 19px; padding-left: 10px; border-left: 1px solid var(--linea); }
+.menu-seccion.abierta .menu-hijos-dentro { margin-top: 2px; margin-bottom: 8px; }
 .menu-hijos .menu-item { min-height: 34px; font-size: 0.85rem; padding: 7px 10px; }
 .menu-hijos .menu-item.active::before { left: -11px; }
 .menu-item .contador { min-width: 19px; height: 19px; padding: 0 5px; border-radius: 10px; background: var(--rojo); color: var(--sobre-rojo);
   font-family: var(--mono); font-size: 0.68rem; font-weight: 600; display: grid; place-items: center; }
-.boton-menu { display: none; }
+.boton-menu { display: inline-grid; margin-right: 6px; }
+.boton-menu .solo-movil { display: none; }
+.menu-arriba { display: flex; align-items: flex-start; justify-content: space-between; }
+.menu-cerrar { display: none; }
+.shell { transition: grid-template-columns 0.2s ease; }
+/* Menú escondido (solo computadora): queda una franja con los íconos; el nombre sale al pasar el cursor */
+@media (min-width: 861px) {
+  .menu-corto { --rail: 68px; }
+  .menu-corto .menu-lateral { padding-inline: 10px; }
+  .menu-corto .menu-marca { padding-inline: 6px; }
+  .menu-corto .menu-marca span, .menu-corto .menu-item span, .menu-corto .menu-cabeza span:not(.punto), .menu-corto .menu-cabeza .flecha { display: none; }
+  .menu-corto .menu-item, .menu-corto .menu-cabeza { justify-content: center; padding-inline: 0; }
+  .menu-corto .menu-cabeza .punto { position: absolute; top: 7px; right: 9px; }
+  .menu-corto .menu-hijos { display: none; }
+  .menu-corto .menu-item.active::before { left: -10px; }
+}
 .menu-velo { display: none; }
-@media (prefers-reduced-motion: reduce) { .menu-cabeza .flecha { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .menu-cabeza .flecha, .menu-hijos, .shell, .menu-lateral { transition: none; } }
 
 @media (max-width: 860px) {
   /* RH, dueño y contador: el menú es un panel que se abre con el botón de la barra superior */
   .menu-lateral { position: fixed; inset: 0 auto 0 0; width: min(300px, 86vw); height: 100%; z-index: 80; grid-row: auto;
     transform: translateX(-102%); transition: transform 0.2s ease; box-shadow: var(--sombra-flotante); }
   .menu-lateral.abierto { transform: none; }
+  .menu-cerrar { display: inline-grid; }
+  .boton-menu .solo-movil { display: block; }
+  .boton-menu .solo-escritorio { display: none; }
   .menu-velo { display: block; position: fixed; inset: 0; z-index: 70; border: 0; background: rgba(0, 0, 0, 0.45); }
   .boton-menu { display: inline-grid; }
   .menu-item.active::before { display: none; }

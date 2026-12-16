@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, Users, CalendarCheck, CalendarClock, Banknote, Sparkles, FolderTree, ShieldCheck, DatabaseBackup, LogOut,
   IdCard, X, Info, ShieldAlert, Boxes, ClipboardCheck, SearchCheck, Palmtree, HeartHandshake, Calculator, FileSpreadsheet,
-  BellRing, Wallet, Package, Settings2, ChevronDown, Menu,
+  BellRing, Wallet, Package, Settings2, ChevronDown, Menu, PanelLeftClose, PanelLeftOpen,
 } from 'lucide-react';
 import { useAuth, ROLES } from '../context/AuthContext.jsx';
 import { api } from '../services/api.js';
@@ -93,6 +93,16 @@ export default function Layout() {
     try { return new Set(JSON.parse(localStorage.getItem('nexora_menu') ?? '[]')); } catch { return new Set(); }
   });
   const [menuMovil, setMenuMovil] = useState(false);
+  // En computadora el menú se puede esconder y dejar solo los íconos
+  const [corto, setCorto] = useState(() => { try { return localStorage.getItem('nexora_menu_corto') === '1'; } catch { return false; } });
+  useEffect(() => { try { localStorage.setItem('nexora_menu_corto', corto ? '1' : '0'); } catch { /* sin almacenamiento */ } }, [corto]);
+  const esMovil = () => window.matchMedia('(max-width: 860px)').matches;
+  const botonMenu = () => (esMovil() ? setMenuMovil(true) : setCorto((c) => !c));
+  // Con el menú corto, tocar una sección lo vuelve a abrir mostrando sus apartados
+  const tocarSeccion = (id) => {
+    if (corto && !esMovil()) { setCorto(false); setAbiertas((a) => new Set([...a, id])); return; }
+    alternar(id);
+  };
   const seccionActual = secciones.find((sec) => sec.items.some((i) => coincide(pathname, i.to)))?.id;
   useEffect(() => {
     setMenuMovil(false);
@@ -114,12 +124,17 @@ export default function Layout() {
   const numEmpresas = empresas?.length || null;
 
   return (
-    <div className="shell">
+    <div className={`shell ${corto && !esEmpleado ? 'menu-corto' : ''}`}>
       <nav className={`menu-lateral ${esEmpleado ? 'plano' : ''} ${menuMovil ? 'abierto' : ''}`} aria-label="Menú principal">
-        <Link to="/" className="menu-marca" aria-label="Nexora Systems RH, inicio">
-          <IsotipoNexora size={36} />
-          <span><strong>Nexora</strong><small>Systems RH</small></span>
-        </Link>
+        <div className="menu-arriba">
+          <Link to="/" className="menu-marca" aria-label="Nexora Systems RH, inicio">
+            <IsotipoNexora size={36} />
+            <span><strong>Nexora</strong><small>Systems RH</small></span>
+          </Link>
+          {!esEmpleado && (
+            <button type="button" className="icon-btn menu-cerrar" onClick={() => setMenuMovil(false)} aria-label="Cerrar menú"><X /></button>
+          )}
+        </div>
         <div className="menu-sueltos">{sueltos.map(enlace)}</div>
         {secciones.map((sec) => {
           const abierta = abiertas.has(sec.id);
@@ -127,13 +142,15 @@ export default function Layout() {
           const avisoSec = sec.items.some((i) => i.contador) && pendientes > 0;
           return (
             <div key={sec.id} className={`menu-seccion ${abierta ? 'abierta' : ''} ${seccionActual === sec.id ? 'actual' : ''}`}>
-              <button type="button" className="menu-cabeza" onClick={() => alternar(sec.id)} aria-expanded={abierta} aria-controls={`menu-${sec.id}`}>
+              <button type="button" className="menu-cabeza" onClick={() => tocarSeccion(sec.id)} aria-expanded={abierta} aria-controls={`menu-${sec.id}`} title={sec.label}>
                 <Icono aria-hidden="true" />
                 <span>{sec.label}</span>
                 {!abierta && avisoSec && <span className="punto" aria-label="Hay alertas sin revisar" />}
                 <ChevronDown className="flecha" aria-hidden="true" />
               </button>
-              <div className="menu-hijos" id={`menu-${sec.id}`} hidden={!abierta}>{sec.items.map(enlace)}</div>
+              <div className="menu-hijos" id={`menu-${sec.id}`} inert={abierta ? undefined : ''}>
+                <div className="menu-hijos-dentro">{sec.items.map(enlace)}</div>
+              </div>
             </div>
           );
         })}
@@ -142,7 +159,10 @@ export default function Layout() {
 
       <header className="topbar">
         {!esEmpleado && (
-          <button className="icon-btn boton-menu" onClick={() => setMenuMovil(true)} aria-label="Abrir menú" aria-expanded={menuMovil}><Menu /></button>
+          <button className="icon-btn boton-menu" onClick={botonMenu} aria-label={corto ? 'Mostrar menú' : 'Esconder menú'} title={corto ? 'Mostrar menú' : 'Esconder menú'}>
+            <Menu className="solo-movil" />
+            {corto ? <PanelLeftOpen className="solo-escritorio" /> : <PanelLeftClose className="solo-escritorio" />}
+          </button>
         )}
         <div className="ruta">
           <span className="prompt" aria-hidden="true">~/</span>
