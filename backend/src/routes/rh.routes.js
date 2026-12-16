@@ -54,6 +54,11 @@ router.put('/documentos/:idEmpleado', permitir(...ADMINISTRA), h(async (req, res
   res.json(await s.marcarDocumento(await delEmpleado(req), req.body.tipo, Boolean(req.body.entregado), req.user));
 }));
 
+router.patch('/documentos/:idEmpleado/revision', permitir(...ADMINISTRA), h(async (req, res) => {
+  res.json(await s.revisarDocumento(await delEmpleado(req), req.body.tipo, req.body.aprobar === true, req.body.motivo, req.user));
+}));
+router.get('/documentos-revision', h(async (req, res) => res.json(await s.documentosPorRevisar(alcance(req)))));
+
 router.get('/bajas/:idEmpleado', permitir(...ADMINISTRA), h(async (req, res) => {
   res.json(await s.previaBaja(await delEmpleado(req), req.query));
 }));

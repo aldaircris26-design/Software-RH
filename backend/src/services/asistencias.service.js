@@ -46,8 +46,22 @@ export async function empresaDeEmpleado(idEmpleado) {
   return rows[0] ?? null;
 }
 
-// Registrar o corregir la asistencia de un día (un registro por empleado y fecha)
+// Minutos de tolerancia sobre la hora de entrada del horario antes de contar retardo
+export const TOLERANCIA_MIN = 10;
+const minutos = (h) => { const [hh, mm] = String(h).split(':').map(Number); return hh * 60 + (mm || 0); };
+
+// Registrar o corregir la asistencia de un día (un registro por empleado y fecha).
+// Si se captura como asistencia pero la entrada pasa la tolerancia del horario asignado, queda como retardo.
 export async function guardar({ id_empleado, fecha, hora_entrada, hora_salida, estatus, origen }) {
+  let retardo = null;
+  if (estatus === 'ASISTENCIA' && hora_entrada) {
+    const { rows: [h] } = await pool.query(`SELECT entrada FROM horarios_empleado
+      WHERE id_empleado = $1 AND dia_semana = EXTRACT(DOW FROM $2::date)`, [id_empleado, fecha]);
+    if (h && minutos(hora_entrada) > minutos(h.entrada) + TOLERANCIA_MIN) {
+      estatus = 'RETARDO';
+      retardo = { horario: String(h.entrada).slice(0, 5), minutos: minutos(hora_entrada) - minutos(h.entrada) };
+    }
+  }
   const { rows } = await pool.query(`
     INSERT INTO asistencias (id_empleado, fecha, hora_entrada, hora_salida, estatus, origen)
     VALUES ($1, $2, $3, $4, $5, $6)
@@ -56,5 +70,5 @@ export async function guardar({ id_empleado, fecha, hora_entrada, hora_salida, e
           estatus = EXCLUDED.estatus, origen = EXCLUDED.origen, registrado_en = CURRENT_TIMESTAMP
     RETURNING *, (xmax <> 0) AS actualizado`,
     [id_empleado, fecha, hora_entrada || null, hora_salida || null, estatus, origen || 'MANUAL']);
-  return rows[0];
+  return { ...rows[0], retardo_automatico: retardo };
 }

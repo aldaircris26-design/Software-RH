@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
-import { Printer } from 'lucide-react';
+import { ImageDown, Printer } from 'lucide-react';
+import { Girando, useAviso } from './UI.jsx';
 import { fecha, nombreCompleto } from '../utils.js';
 import { useFotoEmpleado } from './Foto.jsx';
 import { iniciales } from '../utils.js';
@@ -9,6 +10,9 @@ import { iniciales } from '../utils.js';
 export default function Credencial({ e }) {
   const foto = useFotoEmpleado(e.id_empleado, e.foto_version);
   const [qr, setQr] = useState(null);
+  const [guardando, setGuardando] = useState(false);
+  const tarjeta = useRef(null);
+  const aviso = useAviso();
   const vigente = e.estatus === 'ACTIVO';
   const vigencia = !vigente ? 'Sin vigencia'
     : e.contrato?.fecha_fin ? fecha(e.contrato.fecha_fin) : `31/12/${new Date().getFullYear()}`;
@@ -27,13 +31,34 @@ export default function Credencial({ e }) {
     window.print();
   }
 
+  // Imagen PNG de la credencial para guardarla en el celular y mostrarla en la entrada
+  async function descargar() {
+    setGuardando(true);
+    try {
+      const { toPng } = await import('html-to-image');
+      const opciones = { pixelRatio: 3, backgroundColor: '#ffffff' };
+      // Si las tipografías web tardan (red lenta), se genera con las del sistema para no dejar esperando
+      const conTiempo = (p, ms) => Promise.race([p, new Promise((_, mal) => setTimeout(() => mal(new Error('tiempo')), ms))]);
+      const url = await conTiempo(toPng(tarjeta.current, opciones), 8000)
+        .catch(() => toPng(tarjeta.current, { ...opciones, skipFonts: true }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `credencial-${e.numero_empleado}.png`;
+      a.click();
+      aviso('Credencial guardada como imagen');
+    } catch { aviso('No se pudo generar la imagen; usa Imprimir y guarda como PDF', 'error'); } finally { setGuardando(false); }
+  }
+
   return (
     <section className="card credencial-card">
       <div className="card-head">
         <h2>Credencial digital</h2>
-        <button className="btn small" onClick={imprimir}><Printer /> Imprimir</button>
+        <div className="head-actions">
+          <button className="btn small" onClick={descargar} disabled={guardando}>{guardando ? <Girando /> : <ImageDown />} Descargar imagen</button>
+          <button className="btn small" onClick={imprimir}><Printer /> Imprimir</button>
+        </div>
       </div>
-      <div className={`credencial ${vigente ? '' : 'inactiva'}`} aria-label={`Credencial de ${nombreCompleto(e)}`}>
+      <div ref={tarjeta} className={`credencial ${vigente ? '' : 'inactiva'}`} aria-label={`Credencial de ${nombreCompleto(e)}`}>
         <div className="credencial-banda">
           <span className="credencial-marca">{e.empresa}</span>
           <span className="credencial-tipo">Credencial de empleado</span>
@@ -47,7 +72,7 @@ export default function Credencial({ e }) {
               <div><dt>No. empleado</dt><dd className="mono">{e.numero_empleado}</dd></div>
               <div><dt>Área</dt><dd>{e.departamento}</dd></div>
               <div><dt>Sucursal</dt><dd>{e.sucursal ?? 'Corporativo'}</dd></div>
-              <div><dt>NSS</dt><dd className="mono">{e.nss}</dd></div>
+              <div><dt>En emergencia</dt><dd className="mono">{e.contacto_emergencia_telefono || '—'}</dd></div>
             </dl>
           </div>
           <div className="credencial-qr">

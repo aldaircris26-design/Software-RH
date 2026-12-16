@@ -704,3 +704,114 @@ export async function cargarDemoInfonavit(client) {
   for (const n of nominas) await calcularImpuestos(client, n, { aplicarCredito: n.estatus !== 'PAGADA' && !n.timbrada });
   return nominas.length;
 }
+
+const RFC_DEMO = ['CVV150301AB1', 'DVV180715QX2', 'SAV190110KL3'];
+
+// PDF de muestra para los documentos del expediente de la demo (no son documentos reales)
+async function pdfMuestra(titulo, nombre) {
+  const { default: PDFDocument } = await import('pdfkit');
+  const doc = new PDFDocument({ size: 'LETTER', margin: 64 });
+  const partes = [];
+  doc.on('data', (b) => partes.push(b));
+  const fin = new Promise((ok) => doc.on('end', ok));
+  doc.fontSize(9).fillColor('#b42318').text('DOCUMENTO DE MUESTRA PARA LA DEMOSTRACIÓN · SIN VALIDEZ', { align: 'center' });
+  doc.moveDown(2).fillColor('#111').fontSize(20).text(titulo);
+  doc.moveDown(0.5).fontSize(12).fillColor('#444').text(nombre);
+  doc.moveDown(2).fontSize(10).fillColor('#666')
+    .text('En un expediente real aquí estaría el archivo que entregó el trabajador (PDF o foto). '
+      + 'Nexora Systems RH lo guarda cifrado en la base de datos y solo lo ven el propio empleado y Recursos Humanos.');
+  doc.end();
+  await fin;
+  return Buffer.concat(partes);
+}
+
+// Ajustes del portal: asistencias que coinciden con el horario, archivos del expediente, un documento
+// rechazado y una solicitud pendiente de Ana para enseñar cómo se cancela
+export async function cargarDemoPortal2(client) {
+  const { rows: emps } = await client.query(`SELECT e.id_empleado, e.numero_empleado, CONCAT_WS(' ', e.nombres, e.primer_apellido, e.segundo_apellido) AS nombre
+    FROM empleados e JOIN empresas em ON em.id_empresa = e.id_empresa WHERE em.rfc = ANY($1)`, [RFC_DEMO]);
+  if (!emps.length) return null;
+  const ids = emps.map((e) => e.id_empleado);
+
+  // Checadas del reloj que no coinciden con el turno asignado (más de hora y media de diferencia): se alinean
+  await client.query(`
+    UPDATE asistencias a SET
+      hora_entrada = h.entrada + CASE WHEN a.estatus = 'RETARDO' THEN make_interval(mins => 12 + (EXTRACT(DAY FROM a.fecha)::int % 14))
+                                      ELSE -make_interval(mins => (EXTRACT(DAY FROM a.fecha)::int * 7 + a.id_empleado) % 10) END,
+      hora_salida = h.salida + make_interval(mins => (EXTRACT(DAY FROM a.fecha)::int * 3 + a.id_empleado) % 12)
+    FROM horarios_empleado h
+    WHERE h.id_empleado = a.id_empleado AND h.dia_semana = EXTRACT(DOW FROM a.fecha) AND a.origen = 'RELOJ'
+      AND a.hora_entrada IS NOT NULL AND a.id_empleado = ANY($1)
+      AND ABS(EXTRACT(EPOCH FROM (a.hora_entrada - h.entrada))) > 5400`, [ids]);
+
+  // Archivo de muestra para cada documento entregado sin archivo
+  const { rows: docs } = await client.query(`SELECT id_empleado, tipo FROM documentos_empleado WHERE archivo IS NULL AND id_empleado = ANY($1)`, [ids]);
+  const { DOCUMENTOS } = await import('../services/rh.service.js');
+  for (const d of docs) {
+    const e = emps.find((x) => x.id_empleado === d.id_empleado);
+    const pdf = await pdfMuestra(DOCUMENTOS[d.tipo] ?? d.tipo, e.nombre);
+    await client.query(`UPDATE documentos_empleado SET archivo = $3, archivo_mime = 'application/pdf', archivo_nombre = $4, revisado_en = COALESCE(revisado_en, entregado_en)
+      WHERE id_empleado = $1 AND tipo = $2`, [d.id_empleado, d.tipo, pdf, `${d.tipo.toLowerCase()}-${e.numero_empleado}.pdf`]);
+  }
+
+  const ana = emps.find((e) => e.numero_empleado === 'VV-003');
+  if (ana) {
+    // Su comprobante de domicilio se rechazó por antiguo: le toca subir uno nuevo
+    const r = await client.query("DELETE FROM documentos_empleado WHERE id_empleado = $1 AND tipo = 'COMPROBANTE_DOMICILIO'", [ana.id_empleado]);
+    if (r.rowCount) {
+      await client.query(`INSERT INTO documentos_rechazos (id_empleado, tipo, motivo) VALUES ($1, 'COMPROBANTE_DOMICILIO',
+        'El comprobante tiene más de 3 meses. Sube un recibo de luz, agua o teléfono reciente.')`, [ana.id_empleado]);
+    }
+    // Una solicitud pendiente para enseñar el botón de cancelar
+    const { rows: [pend] } = await client.query("SELECT 1 FROM solicitudes_permisos WHERE id_empleado = $1 AND estado_aprobacion = 'PENDIENTE'", [ana.id_empleado]);
+    if (!pend) {
+      const d = sumarDias(new Date(), 21);
+      while (d.getDay() !== 1) d.setDate(d.getDate() + 1);
+      await client.query(`INSERT INTO solicitudes_permisos (id_empleado, tipo, fecha_inicio, fecha_fin, estado_aprobacion, motivo)
+        VALUES ($1, 'VACACIONES', $2, $3, 'PENDIENTE', 'Visita a mi familia')`, [ana.id_empleado, ymd(d), ymd(sumarDias(d, 1))]);
+    }
+  }
+  return emps.length;
+}
+
+// La demo no se queda congelada: cada vez que arranca el servidor se llenan las checadas que faltan
+// hasta ayer, siguiendo el horario de cada quien (sin tocar lo capturado a mano)
+export async function rellenarAsistenciasDemo(client) {
+  const { rows } = await client.query(`
+    SELECT e.id_empleado, MAX(a.fecha) AS ultima,
+           ARRAY_AGG(DISTINCT h.dia_semana || '|' || h.entrada || '|' || h.salida) FILTER (WHERE h.dia_semana IS NOT NULL) AS horario
+    FROM empleados e JOIN empresas em ON em.id_empresa = e.id_empresa
+    JOIN horarios_empleado h ON h.id_empleado = e.id_empleado
+    LEFT JOIN asistencias a ON a.id_empleado = e.id_empleado AND a.origen = 'RELOJ' AND a.fecha < CURRENT_DATE
+    WHERE em.rfc = ANY($1) AND e.estatus = 'ACTIVO' GROUP BY e.id_empleado`, [RFC_DEMO]);
+  const ayer = sumarDias(new Date(`${ymd(new Date())}T12:00:00`), -1);
+  const filas = [];
+  for (const r of rows) {
+    if (!r.ultima) continue;
+    const dias = new Map(r.horario.map((x) => { const [d, ent, sal] = x.split('|'); return [Number(d), [ent, sal]]; }));
+    let d = sumarDias(new Date(`${ymd(new Date(r.ultima))}T12:00:00`), 1);
+    const limite = sumarDias(ayer, -30);
+    if (d < limite) d = limite;
+    for (; d <= ayer; d = sumarDias(d, 1)) {
+      const t = dias.get(d.getDay());
+      if (!t) continue;
+      const semilla = d.getDate() * 31 + r.id_empleado * 7;
+      const retardo = semilla % 29 === 0;
+      const [hE, mE] = t[0].split(':').map(Number); const [hS, mS] = t[1].split(':').map(Number);
+      const ent = hE * 60 + mE + (retardo ? 12 + (semilla % 10) : -(semilla % 10));
+      const sal = hS * 60 + mS + (semilla % 12);
+      const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+      filas.push([r.id_empleado, ymd(d), hhmm(ent), hhmm(sal), retardo ? 'RETARDO' : 'ASISTENCIA']);
+    }
+  }
+  let n = 0;
+  for (const f of filas) {
+    // No se pisa un día con vacaciones, permiso o incapacidad aprobados
+    const r = await client.query(`INSERT INTO asistencias (id_empleado, fecha, hora_entrada, hora_salida, estatus, origen)
+      SELECT $1, $2, $3, $4, $5, 'RELOJ' WHERE NOT EXISTS (SELECT 1 FROM solicitudes_permisos s WHERE s.id_empleado = $1
+        AND s.estado_aprobacion = 'APROBADO' AND $2::date BETWEEN s.fecha_inicio AND s.fecha_fin)
+      ON CONFLICT (id_empleado, fecha) DO NOTHING`, f);
+    n += r.rowCount;
+  }
+  return n;
+}

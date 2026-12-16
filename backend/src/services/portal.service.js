@@ -121,12 +121,14 @@ export async function revisarCambio(idCambio, alcance, usuario) {
 export async function subirDocumento(idEmpleado, tipo, archivo, porEmpleado, usuario) {
   if (!DOCUMENTOS[tipo]) throw errorHttp(400, 'Documento no válido');
   await pool.query(`
-    INSERT INTO documentos_empleado (id_empleado, tipo, id_usuario, archivo_nombre, archivo_mime, archivo, subido_por_empleado)
-    VALUES ($1, $2, $3, $4, $5, $6, $7)
+    INSERT INTO documentos_empleado (id_empleado, tipo, id_usuario, archivo_nombre, archivo_mime, archivo, subido_por_empleado, revisado_en)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, CASE WHEN $7 THEN NULL ELSE CURRENT_TIMESTAMP END)
     ON CONFLICT (id_empleado, tipo) DO UPDATE SET entregado_en = CURRENT_DATE, id_usuario = EXCLUDED.id_usuario,
       archivo_nombre = EXCLUDED.archivo_nombre, archivo_mime = EXCLUDED.archivo_mime, archivo = EXCLUDED.archivo,
-      subido_por_empleado = EXCLUDED.subido_por_empleado`,
+      subido_por_empleado = EXCLUDED.subido_por_empleado, revisado_en = EXCLUDED.revisado_en`,
   [idEmpleado, tipo, usuario.id_usuario, archivo.originalname.slice(0, 160), archivo.mimetype, archivo.buffer, porEmpleado]);
+  // Un archivo nuevo deja atrás el rechazo anterior
+  await pool.query('DELETE FROM documentos_rechazos WHERE id_empleado = $1 AND tipo = $2', [idEmpleado, tipo]);
   return documentos(idEmpleado);
 }
 

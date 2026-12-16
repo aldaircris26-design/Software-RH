@@ -1,4 +1,4 @@
-import { ArrowLeft, Banknote, Check, CircleAlert, FileBadge, FileDown, FileText, House, Pencil, Star, UserCheck, UserMinus } from 'lucide-react';
+import { ArrowLeft, Banknote, Check, CircleAlert, Clock3, Eye, FileBadge, FileDown, FileText, House, Pencil, Star, Upload, UserCheck, UserMinus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useParams, useLocation } from 'react-router-dom';
 import { api } from '../services/api.js';
@@ -209,54 +209,89 @@ function Expediente({ idEmpleado, puedeMarcar, puedeSubir, esPropio }) {
   const aviso = useAviso();
   const [docs, setDocs] = useState(null);
   const [ocupado, setOcupado] = useState('');
+  const [rechazando, setRechazando] = useState(null);
+  const [motivo, setMotivo] = useState('');
   const idConsulta = esPropio ? undefined : idEmpleado;
   useEffect(() => { api.expediente(idConsulta).then(setDocs).catch(() => setDocs([])); }, [idConsulta]);
-  async function hacer(clave, fn) {
+  async function hacer(clave, fn, exito) {
     setOcupado(clave);
-    try { await fn(); setDocs(await api.expediente(idConsulta)); } catch (err) { aviso(err.message, 'error'); } finally { setOcupado(''); }
+    try { await fn(); setDocs(await api.expediente(idConsulta)); if (exito) aviso(exito); } catch (err) { aviso(err.message, 'error'); } finally { setOcupado(''); }
   }
   async function ver(d) {
-    try { const url = await api.archivoDocumento(d.tipo, idConsulta); if (url) window.open(url, '_blank', 'noopener'); } catch (err) { aviso(err.message, 'error'); }
+    setOcupado(`v${d.tipo}`);
+    try { const url = await api.archivoDocumento(d.tipo, idConsulta); if (url) window.open(url, '_blank', 'noopener'); } catch (err) { aviso(err.message, 'error'); } finally { setOcupado(''); }
   }
+  const subir = (d, texto) => (
+    <label className={`btn small ${d.entregado_en ? 'ghost' : ''} ${ocupado === `s${d.tipo}` ? 'deshabilitado' : ''}`}>
+      {ocupado === `s${d.tipo}` ? <Girando /> : <Upload />} {ocupado === `s${d.tipo}` ? 'Subiendo…' : texto}
+      <input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" hidden onChange={(ev) => {
+        const archivo = ev.target.files?.[0]; ev.target.value = '';
+        if (archivo && archivo.size > 5 * 1024 * 1024) { aviso('El archivo no puede pesar más de 5 MB', 'error'); return; }
+        if (archivo) hacer(`s${d.tipo}`, () => api.subirDocumento(d.tipo, archivo, idConsulta), esPropio ? 'Documento enviado: RH lo revisará' : 'Documento guardado');
+      }} />
+    </label>
+  );
   if (!docs) return <section className="card"><Cargando filas={3} /></section>;
   if (!docs.length) return null;
   const faltan = docs.filter((d) => !d.entregado_en).length;
+  const enRevision = docs.filter((d) => d.en_revision).length;
   const pct = Math.round(((docs.length - faltan) / Math.max(docs.length, 1)) * 100);
   return (
     <section className="card expediente">
       <div className="card-head">
         <div>
           <h2>{esPropio ? 'Mi expediente' : 'Documentos del expediente'}</h2>
-          <p className="sub">{pct} % completo{faltan ? ` · ${esPropio ? 'te faltan' : 'faltan'} ${faltan}` : ''}</p>
+          <p className="sub">{pct} % completo{faltan ? ` · ${esPropio ? 'te faltan' : 'faltan'} ${faltan}` : ''}{enRevision ? ` · ${enRevision} en revisión de RH` : ''}</p>
         </div>
         <Badge tono={faltan ? 'warn' : 'ok'}>{faltan ? `Faltan ${faltan}` : 'Completo'}</Badge>
       </div>
       <div className="expediente-barra" aria-hidden="true"><span style={{ width: `${pct}%` }} /></div>
-      <ul className="checklist semaforo">
+      <ul className="lista-expediente">
         {docs.map((d) => (
-          <li key={d.tipo} className={d.entregado_en ? 'hecho' : 'falta'}>
-            <button className="check" disabled={!puedeMarcar || ocupado === d.tipo}
+          <li key={d.tipo} className={d.en_revision ? 'revision' : d.entregado_en ? 'hecho' : 'falta'}>
+            <button className="check" disabled={!puedeMarcar || d.en_revision || ocupado === d.tipo}
               onClick={() => hacer(d.tipo, () => api.marcarDocumento(idEmpleado, d.tipo, !d.entregado_en))}
-              aria-pressed={Boolean(d.entregado_en)} aria-label={`${d.nombre}: ${d.entregado_en ? 'entregado' : 'pendiente'}`}>
-              {ocupado === d.tipo ? <Girando /> : d.entregado_en ? <Check /> : <CircleAlert />}
+              aria-pressed={Boolean(d.entregado_en)} aria-label={`${d.nombre}: ${d.en_revision ? 'en revisión' : d.entregado_en ? 'entregado' : 'pendiente'}`}
+              title={puedeMarcar && !d.en_revision ? (d.entregado_en ? 'Marcar como no entregado' : 'Marcar como entregado') : undefined}>
+              {ocupado === d.tipo ? <Girando /> : d.en_revision ? <Clock3 /> : d.entregado_en ? <Check /> : <CircleAlert />}
             </button>
-            <span>{d.nombre}</span>
-            <small>
-              {d.entregado_en ? `Entregado el ${fecha(d.entregado_en)}${d.subido_por_empleado ? ' (subido en línea)' : ''}` : 'Pendiente'}
-              {d.tiene_archivo && <button type="button" className="link-quitar" onClick={() => ver(d)}>Ver archivo</button>}
-              {!d.entregado_en && puedeSubir && (
-                <label className={`link-subir ${ocupado === `s${d.tipo}` ? 'deshabilitado' : ''}`}>
-                  {ocupado === `s${d.tipo}` ? 'Subiendo…' : 'Subir PDF o foto'}
-                  <input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" hidden onChange={(ev) => {
-                    const archivo = ev.target.files?.[0]; ev.target.value = '';
-                    if (archivo) hacer(`s${d.tipo}`, () => api.subirDocumento(d.tipo, archivo, idConsulta));
-                  }} />
-                </label>
+            <div className="doc-info">
+              <strong>{d.nombre}</strong>
+              <small>
+                {d.en_revision ? `Enviado el ${fecha(d.entregado_en)} · en revisión de RH`
+                  : d.entregado_en ? `Entregado el ${fecha(d.entregado_en)}${d.subido_por_empleado ? ' · subido en línea' : ''}`
+                    : d.rechazo ? `Rechazado: ${d.rechazo.motivo}` : 'Pendiente de entregar'}
+              </small>
+            </div>
+            <div className="doc-acciones">
+              {d.tiene_archivo && (
+                <button type="button" className="btn small ghost" onClick={() => ver(d)} disabled={ocupado === `v${d.tipo}`} title={`Ver ${d.nombre}`} aria-label={`Ver ${d.nombre}`}>
+                  {ocupado === `v${d.tipo}` ? <Girando /> : <Eye />} Ver
+                </button>
               )}
-            </small>
+              {puedeMarcar && d.en_revision && (
+                <>
+                  <button type="button" className="btn small primary" disabled={!!ocupado} onClick={() => hacer(`r${d.tipo}`, () => api.revisarDocumento(idEmpleado, d.tipo, true), 'Documento validado')}><Check /> Validar</button>
+                  <button type="button" className="btn small" disabled={!!ocupado} onClick={() => { setRechazando(d); setMotivo(''); }}>Rechazar</button>
+                </>
+              )}
+              {!d.entregado_en && puedeSubir && subir(d, 'Subir documento')}
+              {d.entregado_en && esPropio && !d.en_revision && subir(d, 'Actualizar')}
+            </div>
           </li>
         ))}
       </ul>
+      {rechazando && (
+        <Modal titulo={`Rechazar ${rechazando.nombre.toLowerCase()}`} onCerrar={() => setRechazando(null)}
+          pie={<><button className="btn" onClick={() => setRechazando(null)}>Cancelar</button>
+            <button className="btn danger" disabled={motivo.trim().length < 3 || !!ocupado}
+              onClick={() => hacer(`r${rechazando.tipo}`, () => api.revisarDocumento(idEmpleado, rechazando.tipo, false, motivo), 'Documento rechazado: el empleado verá el motivo').then(() => setRechazando(null))}>Rechazar</button></>}>
+          <label className="field"><span>¿Por qué se rechaza? *</span>
+            <input value={motivo} maxLength={300} autoFocus onChange={(ev) => setMotivo(ev.target.value)} placeholder='Ej. "El comprobante tiene más de 3 meses"' />
+            <small>El empleado lo verá en su expediente para volver a subirlo.</small>
+          </label>
+        </Modal>
+      )}
     </section>
   );
 }

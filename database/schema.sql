@@ -661,3 +661,18 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_credito_infonavit_activo ON creditos_infona
 
 INSERT INTO conceptos_nomina (codigo, nombre, tipo) VALUES ('D004', 'Crédito INFONAVIT', 'DEDUCCION')
 ON CONFLICT (codigo) DO NOTHING;
+
+-- =============================================================
+-- 010: Revisión de documentos que sube el empleado
+-- =============================================================
+-- Un documento subido por el empleado queda "en revisión" hasta que RH lo valida
+ALTER TABLE documentos_empleado ADD COLUMN IF NOT EXISTS revisado_en TIMESTAMP;
+CREATE TABLE IF NOT EXISTS documentos_rechazos (
+    id_rechazo   SERIAL PRIMARY KEY,
+    id_empleado  INT NOT NULL REFERENCES empleados(id_empleado) ON DELETE CASCADE,
+    tipo         VARCHAR(30) NOT NULL,
+    motivo       VARCHAR(300) NOT NULL,
+    id_usuario   INT REFERENCES usuarios(id_usuario) ON DELETE SET NULL,
+    creado_en    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS ix_documentos_rechazos ON documentos_rechazos (id_empleado, tipo);

@@ -60,12 +60,14 @@ export function FormSolicitud({ idEmpleado, saldo, onEnviada, encabezado, titulo
   const pasada = f.tipo !== 'INCAPACIDAD' && f.fecha_inicio && f.fecha_inicio < hoy;
   const excede = f.tipo === 'VACACIONES' && dias > libres;
   const sinMotivo = f.tipo === 'PERMISO' && f.motivo.trim().length < 3;
+  const sinCertificado = f.tipo === 'INCAPACIDAD' && !evidencia;
   const fechasListas = f.fecha_inicio && f.fecha_fin;
   const problema = !idEmpleado ? 'Elige al empleado.'
     : pasada ? 'No se pueden pedir días que ya pasaron (solo una incapacidad).'
       : fechasListas && !dias ? 'Las fechas no incluyen días hábiles.'
-        : excede ? `Pides ${dias} día(s) y solo hay ${libres} disponible(s).`
-          : sinMotivo ? 'Escribe el motivo del permiso.' : null;
+        : excede ? `Excedes tu saldo disponible por ${dias - libres} ${dias - libres === 1 ? 'día' : 'días'}: pides ${dias} y tienes ${libres}.`
+          : sinMotivo ? 'Escribe el motivo del permiso.'
+            : sinCertificado ? 'Adjunta el certificado de incapacidad del IMSS.' : null;
 
   async function enviar(e) {
     e.preventDefault();
@@ -73,7 +75,7 @@ export function FormSolicitud({ idEmpleado, saldo, onEnviada, encabezado, titulo
     setEnviando(true);
     try {
       await api.crearPermiso({ ...f, id_empleado: Number(idEmpleado), motivo: f.motivo.trim() }, evidencia);
-      aviso(`Solicitud enviada: ${TIPOS_PEDIR[f.tipo].toLowerCase()}, ${dias} día(s). RH la revisará.`);
+      aviso(`Solicitud enviada: ${TIPOS_PEDIR[f.tipo].toLowerCase()}, ${dias} día(s). Te avisaremos cuando se revise.`);
       setF({ tipo: f.tipo, fecha_inicio: '', fecha_fin: '', motivo: '' });
       setEvidencia(null);
       if (archivoRef.current) archivoRef.current.value = '';
@@ -101,15 +103,16 @@ export function FormSolicitud({ idEmpleado, saldo, onEnviada, encabezado, titulo
       <div className={`total-dias ${problema && fechasListas ? 'mal' : ''}`} aria-live="polite">
         Total a solicitar: <strong>{dias} {dias === 1 ? 'día hábil' : 'días hábiles'}</strong>
         {f.tipo === 'VACACIONES' && saldo && dias > 0 && !excede && <span> · te quedarían {libres - dias}</span>}
-        {problema && (fechasListas || problema.startsWith('Elige') || sinMotivo) && <span className="motivo-bloqueo"> · {problema}</span>}
+        {problema && !excede && (fechasListas || problema.startsWith('Elige') || sinMotivo) && <span className="motivo-bloqueo"> · {problema}</span>}
       </div>
+      {excede && fechasListas && <div className="alerta-saldo" role="alert">{problema}</div>}
 
       <div className="form-grid dos">
         <label className="field"><span>Motivo{f.tipo === 'PERMISO' ? ' *' : ''}</span>
           <input value={f.motivo} maxLength={200} onChange={set('motivo')} placeholder={AYUDA_MOTIVO[f.tipo]} required={f.tipo === 'PERMISO'} />
         </label>
-        <div className="field"><span>{f.tipo === 'INCAPACIDAD' ? 'Certificado de incapacidad IMSS (ST-7)' : 'Justificante (opcional)'}</span>
-          <label className="btn archivo">
+        <div className="field"><span>{f.tipo === 'INCAPACIDAD' ? 'Justificante médico: certificado de incapacidad IMSS (obligatorio)' : 'Justificante (opcional)'}</span>
+          <label className={`btn archivo ${sinCertificado ? 'requerido' : ''}`}>
             <Paperclip /> {evidencia ? evidencia.name : 'Adjuntar PDF o foto'}
             <input ref={archivoRef} type="file" accept="application/pdf,image/jpeg,image/png,image/webp" hidden
               onChange={(e) => {
@@ -118,7 +121,7 @@ export function FormSolicitud({ idEmpleado, saldo, onEnviada, encabezado, titulo
                 setEvidencia(a);
               }} />
           </label>
-          {f.tipo === 'INCAPACIDAD' && !evidencia && <small className="aviso-campo">Súbelo para que nómina pueda justificar la falta ante el IMSS.</small>}
+          {sinCertificado && <small className="aviso-campo">Sin el certificado, nómina no puede justificar la falta ante el IMSS.</small>}
           {evidencia && <button type="button" className="link-quitar" onClick={() => { setEvidencia(null); if (archivoRef.current) archivoRef.current.value = ''; }}>Quitar archivo</button>}
         </div>
       </div>
@@ -132,10 +135,10 @@ export function FormSolicitud({ idEmpleado, saldo, onEnviada, encabezado, titulo
 
 // Nota visible para el empleado sobre cómo se resolvió
 function notaResolucion(p) {
-  if (p.estado_aprobacion === 'RECHAZADO') return { tono: 'danger', texto: p.comentario_admin ? `Motivo RH: ${p.comentario_admin}` : 'Rechazada por RH' };
+  if (p.estado_aprobacion === 'RECHAZADO') return { tono: 'danger', texto: p.comentario_admin ? `Motivo del rechazo: ${p.comentario_admin}` : 'Solicitud rechazada' };
   if (p.estado_aprobacion !== 'APROBADO') return null;
   const goce = p.tipo === 'PERMISO_GOCE' ? 'Aprobado con goce de sueldo' : p.tipo === 'PERMISO_SIN_GOCE' ? 'Aprobado sin goce de sueldo: ese día se descuenta en tu nómina' : null;
-  const partes = [goce, p.comentario_admin && `RH: ${p.comentario_admin}`].filter(Boolean);
+  const partes = [goce, p.comentario_admin && `Comentario: ${p.comentario_admin}`].filter(Boolean);
   return partes.length ? { tono: p.tipo === 'PERMISO_SIN_GOCE' ? 'warn' : 'ok', texto: partes.join(' · ') } : null;
 }
 
@@ -145,7 +148,7 @@ export function TarjetaSolicitud({ p, verEmpleado, verEvaluacion, puedeResolver,
   const [abriendo, setAbriendo] = useState(false);
   async function cancelar() {
     const ok = await confirmar({ titulo: 'Cancelar solicitud', accion: 'Cancelar solicitud', peligro: true,
-      texto: `Se cancelará tu solicitud de ${(TIPOS[p.tipo] ?? p.tipo).toLowerCase()} del ${fecha(p.fecha_inicio)} al ${fecha(p.fecha_fin)}. RH ya no la verá como pendiente.` });
+      texto: `Se cancelará tu solicitud de ${(TIPOS[p.tipo] ?? p.tipo).toLowerCase()} del ${fecha(p.fecha_inicio)} al ${fecha(p.fecha_fin)}. Ya no aparecerá como pendiente de revisar.` });
     if (!ok) return;
     try { await api.cancelarPermiso(p.id_solicitud); aviso('Solicitud cancelada'); onCancelada?.(); } catch (e) { aviso(e.message, 'error'); }
   }
@@ -160,15 +163,15 @@ export function TarjetaSolicitud({ p, verEmpleado, verEvaluacion, puedeResolver,
   return (
     <article className="solicitud">
       <div className="solicitud-main">
-        <div>
-          <strong>{TIPOS[p.tipo] ?? p.tipo}</strong>{verEmpleado && <> · {p.nombres} {p.primer_apellido}</>}
-          {verEmpleado && <small className="block">{p.empresa} · {p.departamento}</small>}
+        <div className="solicitud-titulo">
+          <strong>{TIPOS[p.tipo] ?? p.tipo}</strong>
+          <Badge>{p.estado_aprobacion}</Badge>
         </div>
-        <div className="fechas">
-          {fecha(p.fecha_inicio)} – {fecha(p.fecha_fin)}
-          <small className="block">{p.dias_habiles} día(s) hábil(es)</small>
-        </div>
-        <Badge>{p.estado_aprobacion}</Badge>
+        {verEmpleado && <span className="solicitud-quien">{p.nombres} {p.primer_apellido} · {p.empresa} · {p.departamento}</span>}
+        <span className="fechas">
+          {fecha(p.fecha_inicio)}{p.fecha_fin !== p.fecha_inicio && ` – ${fecha(p.fecha_fin)}`}
+          <span className="muted"> · {p.dias_habiles} {Number(p.dias_habiles) === 1 ? 'día hábil' : 'días hábiles'}</span>
+        </span>
       </div>
       {(p.motivo || p.evidencia_nombre) && (
         <div className="solicitud-detalle">
@@ -188,8 +191,9 @@ export function TarjetaSolicitud({ p, verEmpleado, verEvaluacion, puedeResolver,
         </div>
       )}
       {puedeCancelar && p.estado_aprobacion === 'PENDIENTE' && (
-        <div className="actions inline">
-          <button className="btn small" onClick={cancelar}><Ban /> Cancelar solicitud</button>
+        <div className="solicitud-cancelar">
+          <span className="muted">Aún no se revisa.</span>
+          <button type="button" className="btn small ghost" onClick={cancelar}><Ban /> Cancelar solicitud</button>
         </div>
       )}
       {puedeResolver && p.estado_aprobacion === 'PENDIENTE' && (

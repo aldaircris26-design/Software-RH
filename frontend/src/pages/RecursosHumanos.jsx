@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Archive, BellRing, Cake, CalendarDays, CheckCheck, Gift, HandCoins, Megaphone, Plus, Settings2, UserPen, Users } from 'lucide-react';
+import { Archive, BellRing, Cake, CalendarDays, CheckCheck, FileClock, Gift, HandCoins, Megaphone, Plus, Settings2, UserPen, Users } from 'lucide-react';
 import { api } from '../services/api.js';
 import { useCarga } from '../hooks.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -78,6 +78,26 @@ function CambiosDatos() {
   );
 }
 
+// Documentos que subieron los empleados desde su portal y esperan validación
+function DocumentosPorRevisar() {
+  const { datos } = useCarga(() => api.documentosPorRevisar(), []);
+  if (!datos?.length) return null;
+  return (
+    <section className="card">
+      <h2><FileClock size={17} style={{ verticalAlign: -3, marginRight: 6 }} />Documentos por revisar</h2>
+      <ul className="lista-avisos">
+        {datos.map((d) => (
+          <li key={`${d.id_empleado}-${d.tipo}`}>
+            <Link to={`/empleados/${d.id_empleado}`}>{d.nombre}</Link>
+            <span className="muted">{d.documento} · enviado el {fecha(d.entregado_en)}</span>
+            <Link className="btn small" to={`/empleados/${d.id_empleado}`}>Revisar</Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function Pendientes() {
   const { usuario } = useAuth();
   const { datos: a, error, recargar } = useCarga(() => api.rhAvisos(), []);
@@ -99,6 +119,7 @@ function Pendientes() {
       </div>
 
       <CambiosDatos />
+      <DocumentosPorRevisar />
 
       {a.aguinaldo && a.aguinaldo.empresas_sin_nomina > 0 && (
         <div className="alert-box">

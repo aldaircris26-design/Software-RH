@@ -46,6 +46,8 @@ router.post('/', upload.single('documento'), h(async (req, res) => {
   }
   if (datos.fecha_fin < datos.fecha_inicio) throw errorHttp(400, 'La fecha de fin no puede ser antes del inicio');
   if (datos.tipo === 'PERMISO' && datos.motivo.length < 3) throw errorHttp(400, 'Escribe el motivo del permiso');
+  // Sin el certificado del IMSS nómina no puede justificar la falta ante el Seguro Social
+  if (datos.tipo === 'INCAPACIDAD' && !req.file) throw errorHttp(400, 'Adjunta el certificado de incapacidad del IMSS (PDF o foto)');
   if (s.diasHabiles(datos.fecha_inicio, datos.fecha_fin) < 1) throw errorHttp(400, 'Las fechas no incluyen ningún día hábil');
   // Solo una incapacidad puede registrarse con fechas pasadas
   if (datos.tipo !== 'INCAPACIDAD' && datos.fecha_inicio < hoy()) throw errorHttp(400, 'No puedes pedir días que ya pasaron (salvo una incapacidad)');
@@ -58,7 +60,7 @@ router.post('/', upload.single('documento'), h(async (req, res) => {
     const saldo = await s.saldoVacaciones(datos.id_empleado);
     const libres = Math.max((saldo?.correspondientes ?? 0) - (saldo?.usados ?? 0) - (saldo?.pendientes ?? 0), 0);
     const dias = s.diasHabiles(datos.fecha_inicio, datos.fecha_fin);
-    if (dias > libres) throw errorHttp(400, `Pides ${dias} día(s) hábil(es) y solo hay ${libres} disponible(s)`);
+    if (dias > libres) throw errorHttp(400, `Excedes tu saldo disponible por ${dias - libres} día(s): pides ${dias} y tienes ${libres}`);
   }
   res.status(201).json(await s.crear(datos, req.file));
 }));

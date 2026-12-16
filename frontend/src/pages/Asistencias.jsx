@@ -46,7 +46,7 @@ export default function Asistencias() {
     setAviso(null);
     try {
       const fila = await api.guardarAsistencia({ ...r, id_empleado: Number(r.id_empleado) });
-      avisar(fila.actualizado ? 'Se corrigió el registro existente de ese día' : 'Asistencia registrada');
+      avisar(fila.retardo_automatico ? `Se registró como RETARDO: entró ${fila.retardo_automatico.minutos} min después de su horario (${fila.retardo_automatico.horario})` : fila.actualizado ? 'Se corrigió el registro existente de ese día' : 'Asistencia registrada');
       lista.recargar();
       resumen.recargar();
     } catch (err) {

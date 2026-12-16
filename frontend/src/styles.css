@@ -1078,3 +1078,48 @@ tr.inactivo td { color: var(--tinta-3); }
 .costo-resumen .total strong { color: var(--sello); }
 @media (max-width: 1100px) { .costo-resumen { grid-template-columns: 1fr 1fr; } .costo-resumen > div { border-bottom: 1px solid var(--linea); } }
 .icono-titulo { width: 18px; height: 18px; vertical-align: -3px; margin-right: 6px; color: var(--sello); }
+
+/* ---------- Tarjeta de solicitud: título en una línea, fechas debajo ---------- */
+.solicitud-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.solicitud-titulo { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.solicitud-titulo strong { font-size: 0.95rem; }
+.solicitud-quien { font-size: 0.85rem; color: var(--tinta-2); }
+.solicitud .fechas { font-size: 0.87rem; font-variant-numeric: tabular-nums; }
+.solicitud-cancelar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--linea); font-size: 0.85rem; }
+.alerta-saldo { margin-top: 8px; padding: 9px 12px; border-radius: var(--r); background: var(--rojo-suave, rgba(180, 35, 24, 0.1)); color: var(--rojo); font-weight: 600; font-size: 0.87rem; border: 1px solid currentColor; }
+.btn.archivo.requerido { border-color: var(--ambar); }
+
+/* ---------- Mi portal: columna izquierda con recibos y descuentos ---------- */
+.columnas-portal { align-items: start; }
+.columnas-portal > .columna { display: grid; gap: 18px; min-width: 0; align-content: start; }
+.columnas-portal > .columna > .card { margin: 0; }
+.boton-link { background: none; border: 0; padding: 0; margin-top: 12px; cursor: pointer; font: inherit; font-size: 0.85rem; }
+.descuento-fila { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; }
+.icono-suave { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; background: var(--hoja-2); color: var(--sello); }
+.icono-suave svg { width: 18px; height: 18px; }
+.info-texto { display: flex; gap: 8px; margin: 12px 0 0; padding: 10px 12px; border-radius: var(--r); background: var(--sello-suave); font-size: 0.82rem; line-height: 1.5; color: var(--tinta-2); }
+.info-texto svg { width: 16px; height: 16px; flex: none; margin-top: 2px; color: var(--sello); }
+.info-texto strong { color: var(--tinta); }
+.solicitud .fechas { text-align: left; }
+
+/* ---------- Expediente: un renglón por documento con sus acciones ---------- */
+.lista-expediente { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 0 28px; }
+.lista-expediente li { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--linea-2); }
+.lista-expediente .check { width: 24px; height: 24px; padding: 0; border-radius: 7px; border: 1.5px solid var(--tinta-3); background: transparent; display: grid; place-items: center; cursor: pointer; color: #fff; }
+.lista-expediente .check:disabled { cursor: default; }
+.lista-expediente .check svg { width: 14px; height: 14px; }
+.lista-expediente li.hecho .check { background: var(--sello); border-color: var(--sello); }
+.lista-expediente li.falta .check { border-color: var(--ambar); color: var(--ambar); background: var(--ambar-suave); }
+.lista-expediente li.revision .check { border-color: var(--azul); color: var(--azul); background: color-mix(in srgb, var(--azul) 12%, transparent); }
+.doc-info { min-width: 0; display: grid; gap: 2px; }
+.doc-info strong { font-size: 0.9rem; font-weight: 600; }
+.doc-info small { font-size: 0.78rem; color: var(--tinta-3); }
+.lista-expediente li.falta .doc-info small { color: var(--ambar); }
+.lista-expediente li.revision .doc-info small { color: var(--azul); }
+.doc-acciones { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.doc-acciones .btn.deshabilitado { opacity: 0.6; pointer-events: none; }
+@media (max-width: 560px) { .lista-expediente li { grid-template-columns: 26px minmax(0, 1fr); } .doc-acciones { grid-column: 2; justify-content: flex-start; } }
+.vac-datos .info-boton, .info-boton { display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; margin-left: 4px; vertical-align: -5px; border: 0; border-radius: 50%; background: none; color: var(--tinta-3); cursor: pointer; }
+.info-boton:hover, .info-boton[aria-expanded='true'] { color: var(--sello); background: var(--sello-suave); }
+.info-boton:focus-visible { outline: 2px solid var(--sello); outline-offset: 1px; }
+.info-boton svg { width: 15px; height: 15px; }

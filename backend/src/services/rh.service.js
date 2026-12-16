@@ -311,20 +311,55 @@ export async function cancelarPrestamo(id, alcance) {
 
 // ---------- Documentos del expediente ----------
 export async function documentos(idEmpleado) {
-  const { rows } = await pool.query(`SELECT tipo, entregado_en, archivo_nombre, subido_por_empleado, archivo IS NOT NULL AS tiene_archivo
-    FROM documentos_empleado WHERE id_empleado = $1`, [idEmpleado]);
+  const [{ rows }, { rows: rechazos }] = await Promise.all([
+    pool.query(`SELECT tipo, entregado_en, archivo_nombre, subido_por_empleado, revisado_en, archivo IS NOT NULL AS tiene_archivo
+      FROM documentos_empleado WHERE id_empleado = $1`, [idEmpleado]),
+    pool.query(`SELECT DISTINCT ON (tipo) tipo, motivo, creado_en FROM documentos_rechazos WHERE id_empleado = $1
+      ORDER BY tipo, creado_en DESC`, [idEmpleado]),
+  ]);
   return Object.entries(DOCUMENTOS).map(([tipo, nombre]) => {
     const d = rows.find((r) => r.tipo === tipo);
+    const r = !d ? rechazos.find((x) => x.tipo === tipo) : null;
     return { tipo, nombre, entregado_en: d?.entregado_en ?? null, tiene_archivo: d?.tiene_archivo ?? false,
-      archivo_nombre: d?.archivo_nombre ?? null, subido_por_empleado: d?.subido_por_empleado ?? false };
+      archivo_nombre: d?.archivo_nombre ?? null, subido_por_empleado: d?.subido_por_empleado ?? false,
+      en_revision: Boolean(d?.subido_por_empleado && !d?.revisado_en),
+      rechazo: r ? { motivo: r.motivo, fecha: r.creado_en } : null };
   });
+}
+
+// RH valida o rechaza un documento que subió el empleado; si lo rechaza, vuelve a quedar pendiente con el motivo
+export async function revisarDocumento(idEmpleado, tipo, aprobar, motivo, usuario) {
+  if (!DOCUMENTOS[tipo]) throw errorHttp(400, 'Documento no válido');
+  if (aprobar) {
+    const { rowCount } = await pool.query(`UPDATE documentos_empleado SET revisado_en = CURRENT_TIMESTAMP, id_usuario = $3
+      WHERE id_empleado = $1 AND tipo = $2`, [idEmpleado, tipo, usuario.id_usuario]);
+    if (!rowCount) throw errorHttp(404, 'Ese documento no se ha entregado');
+  } else {
+    if (String(motivo ?? '').trim().length < 3) throw errorHttp(400, 'Escribe por qué se rechaza, para que el empleado lo corrija');
+    const { rowCount } = await pool.query('DELETE FROM documentos_empleado WHERE id_empleado = $1 AND tipo = $2', [idEmpleado, tipo]);
+    if (!rowCount) throw errorHttp(404, 'Ese documento no se ha entregado');
+    await pool.query('INSERT INTO documentos_rechazos (id_empleado, tipo, motivo, id_usuario) VALUES ($1, $2, $3, $4)',
+      [idEmpleado, tipo, String(motivo).trim().slice(0, 300), usuario.id_usuario]);
+  }
+  return documentos(idEmpleado);
+}
+
+// Documentos que subieron los empleados y esperan la revisión de RH
+export async function documentosPorRevisar(alcance) {
+  const { rows } = await pool.query(`
+    SELECT d.id_empleado, d.tipo, d.entregado_en, CONCAT_WS(' ', e.nombres, e.primer_apellido) AS nombre
+    FROM documentos_empleado d JOIN empleados e ON e.id_empleado = d.id_empleado
+    WHERE d.subido_por_empleado AND d.revisado_en IS NULL AND ($1::int[] IS NULL OR e.id_empresa = ANY($1))
+    ORDER BY d.entregado_en`, [alcance]);
+  return rows.map((r) => ({ ...r, documento: DOCUMENTOS[r.tipo] ?? r.tipo }));
 }
 
 export async function marcarDocumento(idEmpleado, tipo, entregado, usuario) {
   if (!DOCUMENTOS[tipo]) throw errorHttp(400, 'Documento no válido');
   if (entregado) {
-    await pool.query(`INSERT INTO documentos_empleado (id_empleado, tipo, id_usuario) VALUES ($1, $2, $3)
-      ON CONFLICT (id_empleado, tipo) DO NOTHING`, [idEmpleado, tipo, usuario.id_usuario]);
+    await pool.query(`INSERT INTO documentos_empleado (id_empleado, tipo, id_usuario, revisado_en) VALUES ($1, $2, $3, CURRENT_TIMESTAMP)
+      ON CONFLICT (id_empleado, tipo) DO UPDATE SET revisado_en = COALESCE(documentos_empleado.revisado_en, CURRENT_TIMESTAMP)`, [idEmpleado, tipo, usuario.id_usuario]);
+    await pool.query('DELETE FROM documentos_rechazos WHERE id_empleado = $1 AND tipo = $2', [idEmpleado, tipo]);
   } else {
     await pool.query('DELETE FROM documentos_empleado WHERE id_empleado = $1 AND tipo = $2', [idEmpleado, tipo]);
   }
