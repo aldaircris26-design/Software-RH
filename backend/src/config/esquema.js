@@ -81,14 +81,13 @@ export async function asegurarEsquema() {
       if (portal.rowCount && await cargarDemoPortal(client)) console.log('🧪 Horarios, avisos y datos de contacto de la demostración agregados');
       // Ana es la cuenta de empleada para enseñar el portal: se deja activa
       const ana = await client.query(
-        "INSERT INTO migraciones_app (nombre) VALUES ('demo-valle-verde-ana-activa-v1') ON CONFLICT DO NOTHING");
+        "INSERT INTO migraciones_app (nombre) VALUES ('demo-valle-verde-ana-activa-v2') ON CONFLICT DO NOTHING");
       if (ana.rowCount) {
-        const r = await client.query(`UPDATE empleados SET estatus = 'ACTIVO', fecha_baja = NULL, motivo_baja = NULL, nota_baja = NULL
-          WHERE correo_institucional = 'ana.torres@valleverde.mx' AND estatus = 'BAJA' RETURNING id_empleado`);
-        if (r.rowCount) {
-          await client.query('UPDATE usuarios SET activo = TRUE WHERE id_empleado = $1', [r.rows[0].id_empleado]);
-          console.log('🧪 Ana Torres reactivada en la demostración');
-        }
+        // Tanto el empleado (por si se dio de baja) como la cuenta (por si se desactivó en Usuarios)
+        await client.query(`UPDATE empleados SET estatus = 'ACTIVO', fecha_baja = NULL, motivo_baja = NULL, nota_baja = NULL
+          WHERE correo_institucional = 'ana.torres@valleverde.mx' AND estatus = 'BAJA'`);
+        const r = await client.query("UPDATE usuarios SET activo = TRUE WHERE LOWER(correo) = 'ana.torres@valleverde.mx' AND NOT activo");
+        if (r.rowCount) console.log('🧪 Cuenta de Ana Torres reactivada en la demostración');
       }
     }
     await client.query('COMMIT');

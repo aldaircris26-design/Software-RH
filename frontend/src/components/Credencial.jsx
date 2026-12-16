@@ -15,7 +15,7 @@ export default function Credencial({ e }) {
 
   useEffect(() => {
     // El QR identifica al empleado para el control de acceso o el checador
-    const texto = ['ADMINRHN', e.empresa, e.numero_empleado, nombreCompleto(e), vigente ? 'VIGENTE' : 'BAJA'].join('|');
+    const texto = ['NEXORA-RH', e.empresa, e.numero_empleado, nombreCompleto(e), vigente ? 'VIGENTE' : 'BAJA'].join('|');
     QRCode.toDataURL(texto, { margin: 0, width: 220, errorCorrectionLevel: 'M', color: { dark: '#111113', light: '#ffffff' } })
       .then(setQr).catch(() => setQr(null));
   }, [e, vigente]);

@@ -219,7 +219,7 @@ export async function constancia(idEmpleado, conSueldo, usuario) {
   const hoy = ymd(hoyMx());
   // Sello digital: huella del contenido; RH puede confirmar folio y código en el sistema
   const sello = createHash('sha256').update([reg.folio, codigo, e.rfc_empresa, e.curp, e.nss, hoy, conSueldo].join('|')).digest('hex');
-  const qr = await QRCode.toBuffer(`ADMINRHN-CONSTANCIA|${reg.folio}|${codigo}|${e.rfc_empresa}|${e.numero_empleado}`, { margin: 0, width: 220 });
+  const qr = await QRCode.toBuffer(`NEXORA-RH-CONSTANCIA|${reg.folio}|${codigo}|${e.rfc_empresa}|${e.numero_empleado}`, { margin: 0, width: 220 });
 
   const doc = new PDFDocument({ size: 'LETTER', margins: { top: 60, bottom: 60, left: 70, right: 70 }, info: { Title: `Constancia laboral ${nombre}` } });
   const W = doc.page.width - 140; const verde = '#0b6e52'; const gris = '#5b6068'; const tinta = '#17181b';
@@ -258,7 +258,7 @@ export async function constancia(idEmpleado, conSueldo, usuario) {
   doc.font('Helvetica-Bold').fontSize(8).fillColor(tinta).text('Sello digital de verificación', 168, pieY + 12, { width: W - 110 });
   doc.font('Courier').fontSize(7).fillColor(gris).text(sello, 168, pieY + 24, { width: W - 110 });
   doc.font('Helvetica').fontSize(7.5).fillColor(gris).text(
-    `Folio ${String(reg.folio).padStart(6, '0')} · Código ${codigo}. Documento generado electrónicamente por AdminRHN; `
+    `Folio ${String(reg.folio).padStart(6, '0')} · Código ${codigo}. Documento generado electrónicamente por Nexora Systems RH; `
     + 'el área de Recursos Humanos puede confirmar su autenticidad con el folio y el código.', 168, pieY + 52, { width: W - 110 });
   doc.end();
   return { doc, nombreArchivo: `constancia-laboral-${e.numero_empleado}.pdf` };

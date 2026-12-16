@@ -41,7 +41,7 @@ export async function hojaContador(idNomina) {
   const P = await parametros(pool, Number(String(n.fecha_fin).slice(0, 4)));
 
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'AdminRHN';
+  wb.creator = 'Nexora Systems RH';
 
   // 1. Resumen por empleado
   const ws = wb.addWorksheet('Resumen');

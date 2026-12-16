@@ -37,7 +37,7 @@ async function volcarPostgres(client) {
 
   const partes = [
     '-- =============================================================',
-    `-- Respaldo de PostgreSQL · AdminRHN · ${new Date().toISOString()}`,
+    `-- Respaldo de PostgreSQL · Nexora Systems RH · ${new Date().toISOString()}`,
     '-- Solo datos. Restaurar sobre una base con el esquema creado',
     '-- (el backend lo crea solo al arrancar).',
     '-- ADVERTENCIA: borra los datos actuales de las tablas incluidas.',

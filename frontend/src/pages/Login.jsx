@@ -7,7 +7,7 @@ import BotonTema from '../components/BotonTema.jsx';
 
 // Una corrida de auditoría de ejemplo, línea por línea: la pieza memorable del inicio de sesión
 const LINEAS = [
-  <><span className="yo">contador@despacho</span> $ auditar nomina --periodo "1a quincena octubre"</>,
+  <><span className="yo">rh@nexora</span> $ auditar nomina --periodo "1a quincena octubre"</>,
   <>Revisando 8 recibos de Nexos Agro…</>,
   <><span className="ok">✓</span> Sueldos contra contratos vigentes <span className="ok">8/8</span></>,
   <><span className="ok">✓</span> Deducciones de ISR e IMSS dentro de rango</>,
@@ -27,7 +27,7 @@ function TerminalAuditoria() {
           <div key={i} className="t-linea" style={{ animationDelay: `${0.35 + i * (i === 0 ? 0 : 0.38)}s` }}>{l}</div>
         ))}
         <div className="t-linea" style={{ animationDelay: `${0.35 + LINEAS.length * 0.38}s` }}>
-          <span className="yo">contador@despacho</span> $ <span className="t-cursor" />
+          <span className="yo">rh@nexora</span> $ <span className="t-cursor" />
         </div>
       </div>
     </div>
@@ -60,14 +60,14 @@ export default function Login() {
       <BotonTema className="login-tema" />
       <section className="login-form">
         <div className="brand">
-          <span className="brand-mark">RH</span>
+          <span className="brand-mark">NX</span>
           <div>
-            <strong>AdminRHN</strong>
-            <small>Nómina y RRHH multiempresa</small>
+            <strong>Nexora Systems RH</strong>
+            <small>Nómina, RH e inventario multiempresa</small>
           </div>
         </div>
         <h1>Inicia sesión</h1>
-        <p>Usa el correo y la contraseña que te dio el administrador del despacho.</p>
+        <p>Usa el correo y la contraseña que te dio Recursos Humanos.</p>
 
         {aviso && <div className="info-box"><Info /><span>{aviso.texto}</span></div>}
 
@@ -82,7 +82,7 @@ export default function Login() {
             {enviando ? <><Girando /> Entrando…</> : <><LogIn /> Entrar</>}
           </button>
         </form>
-        <p className="login-pie">¿Olvidaste tu contraseña? Pide al administrador del despacho que la restablezca desde Usuarios y sesiones.</p>
+        <p className="login-pie">¿Olvidaste tu contraseña? Pide a Recursos Humanos que la restablezca desde Usuarios y sesiones.</p>
       </section>
 
       <section className="login-arte">

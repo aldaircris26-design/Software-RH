@@ -95,7 +95,7 @@ export default function Layout() {
   return (
     <div className="shell">
       <nav className="rail" aria-label="Menú principal">
-        <Link to="/" className="rail-marca" aria-label="AdminRHN, inicio"><span className="brand-mark">RH</span></Link>
+        <Link to="/" className="rail-marca" aria-label="Nexora Systems RH, inicio"><span className="brand-mark">NX</span></Link>
         {grupos.map((g, n) => (
           <div key={n} style={{ display: 'contents' }}>
             {n > 0 && <span className="rail-sep" aria-hidden="true" />}
@@ -113,7 +113,7 @@ export default function Layout() {
       <header className="topbar">
         <div className="ruta">
           <span className="prompt" aria-hidden="true">~/</span>
-          <span className="muted ruta-raiz">AdminRHN</span>
+          <span className="muted ruta-raiz">Nexora Systems RH</span>
           {actual && <><span className="ruta-raiz" aria-hidden="true">/</span><strong>{actual.titulo ?? actual.label}</strong></>}
         </div>
         <div className="topbar-der">
