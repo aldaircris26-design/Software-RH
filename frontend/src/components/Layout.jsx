@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, Users, CalendarCheck, CalendarClock, Banknote, Sparkles, FolderTree, ShieldCheck, DatabaseBackup, LogOut,
   IdCard, X, Info, ShieldAlert, Boxes, ClipboardCheck, SearchCheck, Palmtree, HeartHandshake, Calculator, FileSpreadsheet,
-  BellRing, Wallet, Package, Settings2, ChevronDown, Menu, PanelLeftClose, PanelLeftOpen,
+  BellRing, Wallet, Package, Settings2, UserRound, ChevronDown, Menu, PanelLeftClose, PanelLeftOpen,
 } from 'lucide-react';
 import { useAuth, ROLES } from '../context/AuthContext.jsx';
 import { api } from '../services/api.js';
@@ -77,14 +77,17 @@ export default function Layout() {
   }, []);
 
   // Accesos sueltos arriba; el resto en secciones desplegables
-  const sueltos = [
-    ...(usuario.id_empleado ? [{ to: '/mi-portal', label: 'Mi portal', icono: Palmtree }] : []),
-    ...(esEmpleado ? [{ to: `/empleados/${usuario.id_empleado}`, label: 'Mi ficha', icono: IdCard }] : []),
-    ...(puede('SUPER_ADMIN') ? [] : PERMISOS.includes(usuario.rol) ? [{ to: '/permisos', label: 'Mis permisos', icono: CalendarClock }] : []),
-    ...(puede(...STAFF) ? [{ to: '/panel', label: 'Panel', icono: LayoutDashboard }] : []),
-  ];
-  const secciones = esEmpleado ? [] : SECCIONES
-    .map((sec) => ({ ...sec, items: sec.items.filter((i) => puede(...i.roles)) }))
+  // Mismo menú para todos los roles: cada quien ve solo las secciones y apartados que le tocan
+  const sueltos = puede(...STAFF) ? [{ to: '/panel', label: 'Panel', icono: LayoutDashboard }] : [];
+  const miEspacio = {
+    id: 'mi', label: 'Mi espacio', icono: UserRound, items: [
+      ...(usuario.id_empleado ? [{ to: '/mi-portal', label: 'Mi portal', icono: Palmtree }] : []),
+      ...(esEmpleado ? [{ to: `/empleados/${usuario.id_empleado}`, label: 'Mi ficha', icono: IdCard }] : []),
+      ...(!puede('SUPER_ADMIN') && PERMISOS.includes(usuario.rol) ? [{ to: '/permisos', label: 'Mis permisos', icono: CalendarClock }] : []),
+    ],
+  };
+  const secciones = [miEspacio, ...SECCIONES
+    .map((sec) => ({ ...sec, items: sec.items.filter((i) => puede(...i.roles)) }))]
     .filter((sec) => sec.items.length);
   const todos = [...sueltos, ...secciones.flatMap((sec) => sec.items)];
 
@@ -124,16 +127,14 @@ export default function Layout() {
   const numEmpresas = empresas?.length || null;
 
   return (
-    <div className={`shell ${corto && !esEmpleado ? 'menu-corto' : ''}`}>
-      <nav className={`menu-lateral ${esEmpleado ? 'plano' : ''} ${menuMovil ? 'abierto' : ''}`} aria-label="Menú principal">
+    <div className={`shell ${corto ? 'menu-corto' : ''}`}>
+      <nav className={`menu-lateral ${menuMovil ? 'abierto' : ''}`} aria-label="Menú principal">
         <div className="menu-arriba">
           <Link to="/" className="menu-marca" aria-label="Nexora Systems RH, inicio">
             <IsotipoNexora size={36} />
             <span><strong>Nexora</strong><small>Systems RH</small></span>
           </Link>
-          {!esEmpleado && (
-            <button type="button" className="icon-btn menu-cerrar" onClick={() => setMenuMovil(false)} aria-label="Cerrar menú"><X /></button>
-          )}
+          <button type="button" className="icon-btn menu-cerrar" onClick={() => setMenuMovil(false)} aria-label="Cerrar menú"><X /></button>
         </div>
         <div className="menu-sueltos">{sueltos.map(enlace)}</div>
         {secciones.map((sec) => {
@@ -158,12 +159,10 @@ export default function Layout() {
       {menuMovil && <button className="menu-velo" aria-label="Cerrar menú" onClick={() => setMenuMovil(false)} />}
 
       <header className="topbar">
-        {!esEmpleado && (
-          <button className="icon-btn boton-menu" onClick={botonMenu} aria-label={corto ? 'Mostrar menú' : 'Esconder menú'} title={corto ? 'Mostrar menú' : 'Esconder menú'}>
-            <Menu className="solo-movil" />
-            {corto ? <PanelLeftOpen className="solo-escritorio" /> : <PanelLeftClose className="solo-escritorio" />}
-          </button>
-        )}
+        <button className="icon-btn boton-menu" onClick={botonMenu} aria-label={corto ? 'Mostrar menú' : 'Esconder menú'} title={corto ? 'Mostrar menú' : 'Esconder menú'}>
+          <Menu className="solo-movil" />
+          {corto ? <PanelLeftOpen className="solo-escritorio" /> : <PanelLeftClose className="solo-escritorio" />}
+        </button>
         <div className="ruta">
           <span className="prompt" aria-hidden="true">~/</span>
           <span className="muted ruta-raiz">Nexora Systems RH</span>
