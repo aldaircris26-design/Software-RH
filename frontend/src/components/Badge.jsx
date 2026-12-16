@@ -1,7 +1,7 @@
 const TONOS = {
   ACTIVO: 'ok', INACTIVO: 'muted', LICENCIA: 'warn', BAJA: 'danger',
   APROBADO: 'ok', PENDIENTE: 'warn', RECHAZADO: 'danger',
-  ASISTENCIA: 'ok', RETARDO: 'warn', FALTA: 'danger', INCAPACIDAD: 'info', VACACIONES: 'info',
+  ASISTENCIA: 'ok', RETARDO: 'warn', FALTA: 'danger', INCAPACIDAD: 'info', VACACIONES: 'info', PERMISO_GOCE: 'info', PERMISO_SIN_GOCE: 'warn',
   BORRADOR: 'muted', CALCULADA: 'info', PAGADA: 'ok', CANCELADA: 'danger',
   OK: 'ok', ERROR: 'danger',
 };
@@ -10,7 +10,7 @@ const TONOS = {
 const TEXTO = {
   ACTIVO: 'Activo', INACTIVO: 'Inactivo', LICENCIA: 'Licencia', BAJA: 'Baja',
   APROBADO: 'Aprobado', PENDIENTE: 'Pendiente', RECHAZADO: 'Rechazado',
-  ASISTENCIA: 'Asistencia', RETARDO: 'Retardo', FALTA: 'Falta', INCAPACIDAD: 'Incapacidad', VACACIONES: 'Vacaciones',
+  ASISTENCIA: 'Asistencia', RETARDO: 'Retardo', FALTA: 'Falta', INCAPACIDAD: 'Incapacidad', VACACIONES: 'Vacaciones', PERMISO_GOCE: 'Permiso con goce', PERMISO_SIN_GOCE: 'Permiso sin goce',
   BORRADOR: 'Borrador', CALCULADA: 'Calculada', PAGADA: 'Pagada', CANCELADA: 'Cancelada',
   ALTA: 'Alta', MEDIA: 'Media', BAJA_SEV: 'Baja', OK: 'Correcto', ERROR: 'Falló',
   PERCEPCION: 'Percepción', DEDUCCION: 'Deducción',

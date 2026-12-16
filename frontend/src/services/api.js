@@ -27,6 +27,8 @@ async function request(path, { body, method = 'GET', archivo } = {}) {
   if (archivo) {
     payload = new FormData();
     payload.append('documento', archivo);
+    // Campos de texto que viajan junto con el archivo
+    if (body) Object.entries(body).forEach(([k, v]) => { if (v !== undefined && v !== null) payload.append(k, v); });
   } else if (body !== undefined) {
     headers['Content-Type'] = 'application/json';
     payload = JSON.stringify(body);
@@ -65,6 +67,19 @@ async function descargar(path, { method = 'POST', nombrePorDefecto = 'respaldo.z
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   return { nombre, tamano: blob.size };
+}
+
+// Trae un archivo protegido (foto, justificante) y devuelve una URL local para mostrarlo; null si no existe
+export async function blobUrl(path) {
+  const token = sesion.leer()?.token;
+  const res = await fetch(`${API_BASE}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (res.status === 204 || res.status === 404) return null;
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401 && token) alExpirar(data.error);
+    throw new Error(data.error || `Error ${res.status}`);
+  }
+  return URL.createObjectURL(await res.blob());
 }
 
 const qs = (params = {}) => {
@@ -149,8 +164,13 @@ export const api = {
   codigoPostalEmpleado: (id, codigo_postal) => patch(`/empleados/${id}/codigo-postal`, { codigo_postal }),
   plantillaExcel: (tipo) => descargar(`/importar/plantilla/${tipo}`, { method: 'GET', nombrePorDefecto: `plantilla-${tipo}.xlsx` }),
   importarExcel: (tipo, idEmpresa, archivo, confirmar) => request(`/importar/${tipo}${qs({ id_empresa: idEmpresa, confirmar: confirmar ? 1 : '' })}`, { method: 'POST', archivo }),
-  crearPermiso: (d) => post('/permisos', d),
-  resolverPermiso: (id, estado_aprobacion) => patch(`/permisos/${id}`, { estado_aprobacion }),
+  crearPermiso: (d, evidencia) => (evidencia
+    ? request('/permisos', { method: 'POST', archivo: evidencia, body: d })
+    : post('/permisos', d)),
+  resolverPermiso: (id, estado_aprobacion, extra = {}) => patch(`/permisos/${id}`, { estado_aprobacion, ...extra }),
+  evidenciaPermiso: (id) => blobUrl(`/permisos/${id}/evidencia`),
+  fotoEmpleado: (id) => blobUrl(`/empleados/${id}/foto`),
+  subirFoto: (id, archivo) => request(`/empleados/${id}/foto`, { method: 'PUT', archivo }),
 
   nominas: (filtros) => request(`/nominas${qs(filtros)}`),
   nomina: (id) => request(`/nominas/${id}`),

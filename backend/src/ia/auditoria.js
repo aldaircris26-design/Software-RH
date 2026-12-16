@@ -85,14 +85,14 @@ async function aplicarReglas(n) {
     JOIN conceptos_nomina cn ON cn.id_concepto = d.id_concepto AND cn.codigo = 'P001'
     JOIN v_contrato_actual c ON c.id_empleado = d.id_empleado
     JOIN LATERAL (SELECT COUNT(*)::int AS faltas FROM asistencias a
-                  WHERE a.id_empleado = d.id_empleado AND a.estatus = 'FALTA'
+                  WHERE a.id_empleado = d.id_empleado AND a.estatus IN ('FALTA', 'PERMISO_SIN_GOCE')
                     AND a.fecha BETWEEN $2 AND $3) f ON f.faltas > 0
     WHERE d.id_nomina = $1 AND d.monto >= c.salario_diario * $4 - 1`,
     [n.id_nomina, n.fecha_inicio, n.fecha_fin, diasPeriodo]);
   for (const r of faltas.rows) {
     hallazgos.push({ tipo: 'OTRO', severidad: 'MEDIA', id_empleado: r.id_empleado,
       datos: { faltas: r.faltas, sueldo_pagado: r.monto, descuento_esperado: r.salario_diario * r.faltas },
-      descripcion: `Tiene ${r.faltas} falta(s) en el periodo y cobra el sueldo completo (${pesos(r.monto)}). El descuento esperado sería de ${pesos(r.salario_diario * r.faltas)}.` });
+      descripcion: `Tiene ${r.faltas} falta(s) o día(s) sin goce en el periodo y cobra el sueldo completo (${pesos(r.monto)}). El descuento esperado sería de ${pesos(r.salario_diario * r.faltas)}.` });
   }
 
   // 6. Neto en cero o negativo

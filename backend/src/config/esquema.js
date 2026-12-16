@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { pool } from './db.js';
-import { cargarDemo, cargarDemoFiscal, cargarDemoRH } from './demo.js';
+import { cargarDemo, cargarDemoFiscal, cargarDemoFotos, cargarDemoPermisos, cargarDemoRH } from './demo.js';
 
 const SQL_ESQUEMA = new URL('../../../database/schema.sql', import.meta.url);
 /*
@@ -68,6 +68,13 @@ export async function asegurarEsquema() {
       if (fiscal.rowCount) {
         const n = await cargarDemoFiscal(client);
         if (n) console.log(`🧪 Datos fiscales de la demostración y ISR/IMSS recalculados en ${n} nóminas`);
+      }
+      const fotos = await client.query(
+        "INSERT INTO migraciones_app (nombre) VALUES ('demo-valle-verde-fotos-v1') ON CONFLICT DO NOTHING");
+      if (fotos.rowCount) {
+        const n = await cargarDemoFotos(client);
+        if (n) console.log(`🧪 ${n} fotos de ejemplo agregadas a los empleados de la demostración`);
+        await cargarDemoPermisos(client);
       }
     }
     await client.query('COMMIT');

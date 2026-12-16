@@ -113,7 +113,7 @@ export async function generarSueldos(n) {
       FROM empleados e
       JOIN v_contrato_actual c ON c.id_empleado = e.id_empleado
       LEFT JOIN LATERAL (SELECT COUNT(*) AS faltas FROM asistencias a
-                         WHERE a.id_empleado = e.id_empleado AND a.estatus = 'FALTA'
+                         WHERE a.id_empleado = e.id_empleado AND a.estatus IN ('FALTA', 'PERMISO_SIN_GOCE')
                            AND a.fecha BETWEEN $3 AND $4) f ON TRUE
       WHERE e.id_empresa = $2 AND e.estatus = 'ACTIVO' AND e.fecha_ingreso <= $4`,
       [n.id_nomina, n.id_empresa, n.fecha_inicio, n.fecha_fin, p001.id_concepto]);

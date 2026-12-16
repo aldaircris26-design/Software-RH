@@ -568,3 +568,51 @@ export async function cargarDemoFiscal(client) {
   for (const n of nominas) await calcularImpuestos(client, n);
   return nominas.length;
 }
+
+// Fotos de ejemplo (retratos ilustrados, no son personas reales) para los empleados de la demo
+export async function cargarDemoFotos(client) {
+  const { readdir, readFile } = await import('node:fs/promises');
+  const carpeta = new URL('./demo-fotos/', import.meta.url);
+  const archivos = (await readdir(carpeta).catch(() => [])).filter((f) => f.endsWith('.jpg'));
+  let n = 0;
+  for (const archivo of archivos) {
+    const { rows: [e] } = await client.query(`
+      SELECT e.id_empleado FROM empleados e JOIN empresas em ON em.id_empresa = e.id_empresa
+      WHERE e.numero_empleado = $1 AND em.rfc IN ('CVV150301AB1', 'DVV180715QX2', 'SAV190110KL3') LIMIT 1`, [archivo.replace('.jpg', '')]);
+    if (!e) continue;
+    const r = await client.query(`INSERT INTO empleados_fotos (id_empleado, mime, contenido) VALUES ($1, 'image/jpeg', $2)
+      ON CONFLICT (id_empleado) DO NOTHING`, [e.id_empleado, await readFile(new URL(archivo, carpeta))]);
+    n += r.rowCount;
+  }
+  return n;
+}
+
+// Solicitudes de ejemplo con motivo, justificante y comentarios de RH
+export async function cargarDemoPermisos(client) {
+  const { readFile } = await import('node:fs/promises');
+  const { rows: emps } = await client.query(`
+    SELECT e.id_empleado, e.numero_empleado FROM empleados e JOIN empresas em ON em.id_empresa = e.id_empresa
+    WHERE em.rfc IN ('CVV150301AB1', 'DVV180715QX2', 'SAV190110KL3')`);
+  const id = Object.fromEntries(emps.map((e) => [e.numero_empleado, e.id_empleado]));
+  if (!id['VV-003']) return;
+  const hoy = new Date(); hoy.setHours(12, 0, 0, 0);
+  const habil = (n) => { const d = sumarDias(hoy, n); while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1); return ymd(d); };
+  const insertar = async (emp, tipo, ini, fin, estado, motivo, comentario) => {
+    if (!id[emp]) return null;
+    const { rows: [s] } = await client.query(`
+      INSERT INTO solicitudes_permisos (id_empleado, tipo, fecha_inicio, fecha_fin, estado_aprobacion, motivo, comentario_admin, resuelto_en)
+      VALUES ($1, $2, $3, $4, $5::varchar, $6, $7, CASE WHEN $5::varchar = 'PENDIENTE' THEN NULL ELSE CURRENT_TIMESTAMP END) RETURNING id_solicitud`,
+    [id[emp], tipo, ini, fin, estado, motivo, comentario]);
+    return s.id_solicitud;
+  };
+  // Pendientes para que RH decida con o sin goce
+  const conJustificante = await insertar('VV-006', 'PERMISO', habil(3), habil(3), 'PENDIENTE', 'Cita médica en el IMSS (control prenatal)', null);
+  if (conJustificante) {
+    const img = await readFile(new URL('./demo-fotos/justificante-ejemplo.jpg', import.meta.url)).catch(() => null);
+    if (img) await client.query("INSERT INTO permisos_evidencias (id_solicitud, nombre, mime, contenido) VALUES ($1, 'constancia-cita.jpg', 'image/jpeg', $2)", [conJustificante, img]);
+  }
+  await insertar('VV-005', 'PERMISO', habil(5), habil(5), 'PENDIENTE', 'Trámite escolar de mi hija (inscripción)', null);
+  // Historial de Ana con notas de RH
+  await insertar('VV-003', 'VACACIONES', habil(20), habil(24), 'RECHAZADO', 'Viaje familiar', 'Cierre de inventario anual: esa semana no se autorizan vacaciones. Propón otras fechas.');
+  await insertar('VV-003', 'PERMISO_SIN_GOCE', habil(9), habil(9), 'APROBADO', 'Mudanza', 'Aprobado sin goce de sueldo: no es un motivo previsto en el reglamento interno.');
+}

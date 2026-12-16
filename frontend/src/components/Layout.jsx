@@ -8,6 +8,7 @@ import { useAuth, ROLES } from '../context/AuthContext.jsx';
 import { api } from '../services/api.js';
 import SesionMonitor from './SesionMonitor.jsx';
 import BotonTema from './BotonTema.jsx';
+import { AvatarEmpleado } from './Foto.jsx';
 
 const STAFF = ['SUPER_ADMIN', 'CONTADOR', 'ADMIN_EMPRESA'];
 const INVENTARIO = ['SUPER_ADMIN', 'ADMIN_EMPRESA', 'ALMACEN'];
@@ -124,7 +125,9 @@ export default function Layout() {
           )}
           <BotonTema />
           <NavLink to="/perfil" className="user-card" title="Mi perfil">
-            <span className="avatar">{iniciales(usuario.nombre)}</span>
+            {usuario.id_empleado
+              ? <AvatarEmpleado id={usuario.id_empleado} persona={iniciales(usuario.nombre)} />
+              : <span className="avatar">{iniciales(usuario.nombre)}</span>}
             <span>
               <strong>{usuario.nombre}</strong>
               <small>{ROLES[usuario.rol]}</small>

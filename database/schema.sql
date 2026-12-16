@@ -517,3 +517,45 @@ CREATE TABLE IF NOT EXISTS cfdi_nomina (
     id_usuario     INT REFERENCES usuarios(id_usuario) ON DELETE SET NULL,
     CONSTRAINT uk_cfdi_recibo UNIQUE (id_nomina, id_empleado)
 );
+
+-- =============================================================
+-- 007: Permisos con motivo, evidencia y decisión de goce; fotos de empleados
+-- =============================================================
+
+-- El empleado pide "PERMISO"; RH lo resuelve como PERMISO_GOCE o PERMISO_SIN_GOCE al aprobarlo
+DO $$ BEGIN
+  ALTER TABLE solicitudes_permisos DROP CONSTRAINT IF EXISTS solicitudes_permisos_tipo_check;
+  ALTER TABLE solicitudes_permisos ADD CONSTRAINT solicitudes_permisos_tipo_check
+    CHECK (tipo IN ('VACACIONES', 'INCAPACIDAD', 'PERMISO', 'PERMISO_GOCE', 'PERMISO_SIN_GOCE'));
+END $$;
+
+ALTER TABLE solicitudes_permisos
+  ADD COLUMN IF NOT EXISTS motivo VARCHAR(200),
+  ADD COLUMN IF NOT EXISTS comentario_admin VARCHAR(300),
+  ADD COLUMN IF NOT EXISTS creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  ADD COLUMN IF NOT EXISTS resuelto_en TIMESTAMP,
+  ADD COLUMN IF NOT EXISTS id_usuario_resolvio INT REFERENCES usuarios(id_usuario) ON DELETE SET NULL;
+
+-- Justificante opcional (receta, constancia, citatorio…), guardado en la base de datos
+CREATE TABLE IF NOT EXISTS permisos_evidencias (
+    id_solicitud INT PRIMARY KEY REFERENCES solicitudes_permisos(id_solicitud) ON DELETE CASCADE,
+    nombre       VARCHAR(160) NOT NULL,
+    mime         VARCHAR(80) NOT NULL,
+    contenido    BYTEA NOT NULL,
+    subido_en    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Los días de permiso aprobados quedan en asistencias; los sin goce se descuentan en nómina
+DO $$ BEGIN
+  ALTER TABLE asistencias DROP CONSTRAINT IF EXISTS asistencias_estatus_check;
+  ALTER TABLE asistencias ADD CONSTRAINT asistencias_estatus_check
+    CHECK (estatus IN ('ASISTENCIA', 'FALTA', 'RETARDO', 'INCAPACIDAD', 'VACACIONES', 'PERMISO_GOCE', 'PERMISO_SIN_GOCE'));
+END $$;
+
+-- Foto de perfil del empleado
+CREATE TABLE IF NOT EXISTS empleados_fotos (
+    id_empleado    INT PRIMARY KEY REFERENCES empleados(id_empleado) ON DELETE CASCADE,
+    mime           VARCHAR(40) NOT NULL,
+    contenido      BYTEA NOT NULL,
+    actualizado_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

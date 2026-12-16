@@ -4,7 +4,7 @@ import { alcance, exigirEmpresa, permitir, STAFF } from '../middlewares/auth.js'
 import { h, errorHttp } from '../utils.js';
 
 const router = Router();
-const ESTATUS = ['ASISTENCIA', 'FALTA', 'RETARDO', 'INCAPACIDAD', 'VACACIONES'];
+const ESTATUS = ['ASISTENCIA', 'FALTA', 'RETARDO', 'INCAPACIDAD', 'VACACIONES', 'PERMISO_GOCE', 'PERMISO_SIN_GOCE'];
 
 router.get('/', permitir(...STAFF), h(async (req, res) => res.json(await s.listar(req.query, alcance(req)))));
 router.get('/resumen', permitir(...STAFF), h(async (req, res) => res.json(await s.resumen(req.query, alcance(req)))));

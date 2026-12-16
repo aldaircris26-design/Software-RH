@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import multer from 'multer';
 import * as service from '../services/empleados.service.js';
 import { alcance, exigirEmpresa, permitir, STAFF } from '../middlewares/auth.js';
 import { h, errorHttp } from '../utils.js';
@@ -61,6 +62,36 @@ router.patch('/:id/codigo-postal', permitir('SUPER_ADMIN', 'ADMIN_EMPRESA', 'CON
   if (!e) throw errorHttp(404, 'Empleado no encontrado');
   exigirEmpresa(req, e.id_empresa);
   res.json(await service.codigoPostal(e.id_empleado, cp));
+}));
+
+// ---- Foto de perfil: la ve y la cambia el propio empleado o RH de su empresa ----
+const subirFoto = multer({ storage: multer.memoryStorage(), limits: { fileSize: 3 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => (['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype) ? cb(null, true)
+    : cb(Object.assign(new Error('La foto debe ser JPG, PNG o WEBP'), { status: 400 }))) });
+
+async function accesoFoto(req) {
+  const id = Number(req.params.id);
+  if (!STAFF.includes(req.user.rol)) {
+    if (req.user.id_empleado !== id) throw errorHttp(403, 'Solo puedes ver y cambiar tu propia foto');
+    return id;
+  }
+  const e = await service.obtenerFicha(id);
+  if (!e) throw errorHttp(404, 'Empleado no encontrado');
+  exigirEmpresa(req, e.id_empresa);
+  return id;
+}
+
+router.get('/:id/foto', h(async (req, res) => {
+  const f = await service.foto(await accesoFoto(req));
+  if (!f) return res.status(204).end();
+  res.setHeader('Content-Type', f.mime);
+  res.setHeader('Cache-Control', 'private, max-age=300');
+  res.send(f.contenido);
+}));
+
+router.put('/:id/foto', subirFoto.single('documento'), h(async (req, res) => {
+  if (!req.file) throw errorHttp(400, 'Adjunta una imagen');
+  res.json(await service.guardarFoto(await accesoFoto(req), req.file));
 }));
 
 export default router;

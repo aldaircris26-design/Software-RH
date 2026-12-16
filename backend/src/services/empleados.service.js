@@ -6,7 +6,8 @@ export async function listar({ q, id_empresa, estatus }, alcance) {
            e.curp, e.rfc, e.estatus, e.fecha_ingreso,
            em.nombre_comercial AS empresa, p.titulo_puesto AS puesto,
            d.nombre AS departamento, s.nombre AS sucursal,
-           COALESCE(c.fecha_fin < CURRENT_DATE, false) AS contrato_vencido
+           COALESCE(c.fecha_fin < CURRENT_DATE, false) AS contrato_vencido,
+           (SELECT EXTRACT(EPOCH FROM f.actualizado_en)::bigint FROM empleados_fotos f WHERE f.id_empleado = e.id_empleado) AS foto_version
     FROM empleados e
     JOIN empresas em      ON em.id_empresa = e.id_empresa
     JOIN puestos p        ON p.id_puesto = e.id_puesto
@@ -32,8 +33,9 @@ export async function listar({ q, id_empresa, estatus }, alcance) {
 
 export async function obtenerFicha(id) {
   const { rows } = await pool.query(`
-    SELECT e.*, em.nombre_comercial AS empresa, p.titulo_puesto AS puesto,
-           p.salario_base_mensual, d.nombre AS departamento, s.nombre AS sucursal
+    SELECT e.*, em.nombre_comercial AS empresa, em.razon_social, p.titulo_puesto AS puesto,
+           p.salario_base_mensual, d.nombre AS departamento, s.nombre AS sucursal,
+           (SELECT EXTRACT(EPOCH FROM f.actualizado_en)::bigint FROM empleados_fotos f WHERE f.id_empleado = e.id_empleado) AS foto_version
     FROM empleados e
     JOIN empresas em      ON em.id_empresa = e.id_empresa
     JOIN puestos p        ON p.id_puesto = e.id_puesto
@@ -113,4 +115,16 @@ export async function crear(datos) {
 export async function codigoPostal(id, cp) {
   const { rows } = await pool.query('UPDATE empleados SET codigo_postal = $2 WHERE id_empleado = $1 RETURNING id_empleado, codigo_postal', [id, cp]);
   return rows[0];
+}
+
+export async function foto(id) {
+  const { rows: [f] } = await pool.query('SELECT mime, contenido FROM empleados_fotos WHERE id_empleado = $1', [id]);
+  return f ?? null;
+}
+
+export async function guardarFoto(id, archivo) {
+  await pool.query(`INSERT INTO empleados_fotos (id_empleado, mime, contenido) VALUES ($1, $2, $3)
+    ON CONFLICT (id_empleado) DO UPDATE SET mime = EXCLUDED.mime, contenido = EXCLUDED.contenido, actualizado_en = CURRENT_TIMESTAMP`,
+  [id, archivo.mimetype, archivo.buffer]);
+  return { ok: true };
 }

@@ -7,7 +7,7 @@ import { useAviso } from '../components/UI.jsx';
 import { Save } from 'lucide-react';
 import { fecha, hoyISO, sumarDias, nombreCompleto } from '../utils.js';
 
-const ESTATUS = ['ASISTENCIA', 'RETARDO', 'FALTA', 'INCAPACIDAD', 'VACACIONES'];
+const ESTATUS = ['ASISTENCIA', 'RETARDO', 'FALTA', 'INCAPACIDAD', 'VACACIONES', 'PERMISO_GOCE', 'PERMISO_SIN_GOCE'];
 const TOLERANCIA = '09:10'; // después de esta hora se sugiere RETARDO
 
 const registroVacio = () => ({ id_empresa: '', id_empleado: '', fecha: hoyISO(), hora_entrada: '09:00', hora_salida: '18:00', estatus: 'ASISTENCIA' });

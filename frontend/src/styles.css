@@ -820,3 +820,67 @@ tr.inactivo td { color: var(--tinta-3); }
 .estado-fila svg { width: 15px; height: 15px; flex: none; margin-top: 2px; }
 .estado-fila.bien { color: var(--sello); }
 .estado-fila.mal { color: var(--rojo); }
+
+/* ---------- Fotos de empleados ---------- */
+.avatar.con-foto { padding: 0; overflow: hidden; background: var(--hoja-3); }
+.avatar.con-foto img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.person.big .avatar { width: 64px; height: 64px; }
+.person.big .btn.small { margin-top: 8px; }
+
+/* ---------- Solicitudes de permisos ---------- */
+.saldo-badge { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; margin: 4px 0 16px; border-radius: var(--r); background: var(--sello-suave); border: 1px solid color-mix(in srgb, var(--sello) 30%, transparent); font-size: 0.9rem; }
+.saldo-badge svg { width: 20px; height: 20px; color: var(--sello); flex: none; margin-top: 1px; }
+.saldo-badge strong { color: var(--texto-verde, var(--sello)); }
+.saldo-badge small { color: var(--tinta-2); margin-top: 2px; }
+.total-dias { margin: 14px 0 4px; font-size: 0.9rem; color: var(--tinta-2); }
+.total-dias strong { color: var(--tinta); font-family: var(--mono); }
+.total-dias.mal .motivo-bloqueo { color: var(--rojo); }
+.total-dias .motivo-bloqueo { color: var(--ambar); }
+.form-grid.dos { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); margin-top: 12px; }
+.btn.archivo { justify-content: flex-start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
+.link-quitar { background: none; border: 0; padding: 4px 0 0; color: var(--tinta-3); font: inherit; font-size: 0.8rem; text-decoration: underline; cursor: pointer; align-self: flex-start; }
+.solicitud-detalle { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-top: 10px; font-size: 0.87rem; }
+.nota-rh { margin-top: 10px; padding: 8px 12px; border-radius: var(--r-sm); font-size: 0.85rem; border-left: 3px solid; }
+.nota-rh.ok { background: var(--sello-suave); border-color: var(--sello); color: var(--texto-verde, var(--tinta)); }
+.nota-rh.warn { background: var(--ambar-suave); border-color: var(--ambar); color: var(--texto-ambar, var(--tinta)); }
+.nota-rh.danger { background: var(--rojo-suave); border-color: var(--rojo); color: var(--texto-rojo, var(--tinta)); }
+.solicitudes.compactas { gap: 10px; }
+.solicitudes.compactas .solicitud { padding: 12px 14px; }
+.opciones-goce { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.opciones-goce button { display: grid; gap: 4px; text-align: left; padding: 14px; border-radius: var(--r); border: 1px solid var(--linea); background: var(--hundido); color: var(--tinta); font: inherit; cursor: pointer; }
+.opciones-goce button svg { width: 20px; height: 20px; color: var(--tinta-3); }
+.opciones-goce button small { color: var(--tinta-2); font-size: 0.8rem; }
+.opciones-goce button.activa { border-color: var(--sello); box-shadow: inset 0 0 0 1px var(--sello); background: var(--sello-suave); }
+.opciones-goce button.activa svg { color: var(--sello); }
+.opciones-goce button.activa.sin { border-color: var(--ambar); box-shadow: inset 0 0 0 1px var(--ambar); background: var(--ambar-suave); }
+.opciones-goce button.activa.sin svg { color: var(--ambar); }
+.opciones-goce button:focus-visible { outline: 2px solid var(--sello); outline-offset: 2px; }
+
+/* ---------- Credencial digital ---------- */
+.credencial { width: 100%; max-width: 520px; aspect-ratio: 85.6 / 54; border-radius: 14px; overflow: hidden; display: grid; grid-template-rows: auto 1fr auto;
+  background: #ffffff; color: #17181b; border: 1px solid #d9dcd8; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.12); font-size: clamp(0.62rem, 1.9vw, 0.82rem); }
+.credencial-banda { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 0.9em 1.3em; background: #0b6e52; color: #fff; }
+.credencial-marca { font-weight: 700; font-size: 1.15em; letter-spacing: -0.01em; }
+.credencial-tipo { font-size: 0.82em; opacity: 0.85; }
+.credencial-cuerpo { display: grid; grid-template-columns: 26% 1fr 22%; gap: 1.1em; padding: 1.1em 1.3em 0.9em; align-items: center; }
+.credencial-foto { aspect-ratio: 3 / 4; border-radius: 8px; overflow: hidden; background: #e7efe9; display: grid; place-items: center; border: 2px solid #0b6e52; }
+.credencial-foto img { width: 100%; height: 100%; object-fit: cover; }
+.credencial-foto span { font-family: var(--mono); font-weight: 700; font-size: 1.8em; color: #0b6e52; }
+.credencial-datos { min-width: 0; }
+.credencial-nombre { display: block; font-size: 1.25em; line-height: 1.2; }
+.credencial-puesto { display: block; color: #0b6e52; font-weight: 600; margin: 0.2em 0 0.7em; }
+.credencial-datos dl { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 0.5em 0.9em; }
+.credencial-datos dt { font-size: 0.78em; color: #6b6f76; }
+.credencial-datos dd { margin: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.credencial-qr img { width: 100%; height: auto; display: block; image-rendering: pixelated; }
+.credencial-pie { display: flex; justify-content: space-between; gap: 10px; padding: 0.6em 1.3em; border-top: 1px solid #e3e5e2; font-size: 0.85em; color: #4b4f55; }
+.credencial-pie .vigente { color: #0b6e52; font-weight: 600; }
+.credencial-pie .baja { color: #b42318; font-weight: 600; }
+.credencial.inactiva { filter: grayscale(0.8); }
+
+@media print {
+  body.imprimiendo-credencial * { visibility: hidden !important; }
+  body.imprimiendo-credencial .credencial, body.imprimiendo-credencial .credencial * { visibility: visible !important; }
+  body.imprimiendo-credencial .credencial { position: fixed; top: 10mm; left: 10mm; width: 85.6mm; max-width: none; font-size: 6.4pt; box-shadow: none;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

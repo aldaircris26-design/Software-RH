@@ -67,8 +67,11 @@ export async function saldoVacaciones(idEmpleado) {
 export async function listar({ estado, id_empresa, id_empleado }, alcance) {
   const { rows } = await pool.query(`
     SELECT s.*, e.nombres, e.primer_apellido, e.numero_empleado, e.id_empresa,
-           em.nombre_comercial AS empresa, d.id_departamento, d.nombre AS departamento
+           em.nombre_comercial AS empresa, d.id_departamento, d.nombre AS departamento,
+           ev.nombre AS evidencia_nombre, ev.mime AS evidencia_mime, u.nombre AS resolvio
     FROM solicitudes_permisos s
+    LEFT JOIN permisos_evidencias ev ON ev.id_solicitud = s.id_solicitud
+    LEFT JOIN usuarios u ON u.id_usuario = s.id_usuario_resolvio
     JOIN empleados e     ON e.id_empleado = s.id_empleado
     JOIN empresas em     ON em.id_empresa = e.id_empresa
     JOIN puestos p       ON p.id_puesto = e.id_puesto
@@ -105,6 +108,10 @@ async function evaluar(sol) {
   if (sol.tipo === 'INCAPACIDAD') {
     motivos.push('Las incapacidades del IMSS no se rechazan: solo verifica el folio del certificado.');
   }
+  if (sol.tipo === 'PERMISO') {
+    motivos.push(sol.evidencia_nombre ? `Adjuntó justificante: ${sol.evidencia_nombre}.` : 'No adjuntó justificante.');
+    motivos.push('Al aprobar decide si es con goce de sueldo (no se descuenta) o sin goce (se descuenta en la nómina).');
+  }
   let saldo = null;
   if (sol.tipo === 'VACACIONES') {
     saldo = await saldoVacaciones(sol.id_empleado);
@@ -130,11 +137,30 @@ async function evaluar(sol) {
   return { nivel, titulo, motivos, saldo };
 }
 
-export async function crear({ id_empleado, tipo, fecha_inicio, fecha_fin }) {
-  const { rows } = await pool.query(`
-    INSERT INTO solicitudes_permisos (id_empleado, tipo, fecha_inicio, fecha_fin)
-    VALUES ($1, $2, $3, $4) RETURNING *`, [id_empleado, tipo, fecha_inicio, fecha_fin]);
-  return rows[0];
+export async function crear({ id_empleado, tipo, fecha_inicio, fecha_fin, motivo }, evidencia) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows: [sol] } = await client.query(`
+      INSERT INTO solicitudes_permisos (id_empleado, tipo, fecha_inicio, fecha_fin, motivo)
+      VALUES ($1, $2, $3, $4, $5) RETURNING *`, [id_empleado, tipo, fecha_inicio, fecha_fin, motivo || null]);
+    if (evidencia) {
+      await client.query('INSERT INTO permisos_evidencias (id_solicitud, nombre, mime, contenido) VALUES ($1, $2, $3, $4)',
+        [sol.id_solicitud, evidencia.originalname.slice(0, 160), evidencia.mimetype, evidencia.buffer]);
+    }
+    await client.query('COMMIT');
+    return sol;
+  } catch (e) {
+    await client.query('ROLLBACK');
+    throw e;
+  } finally {
+    client.release();
+  }
+}
+
+export async function evidencia(idSolicitud) {
+  const { rows: [ev] } = await pool.query('SELECT nombre, mime, contenido FROM permisos_evidencias WHERE id_solicitud = $1', [idSolicitud]);
+  return ev ?? null;
 }
 
 export async function obtener(id) {
@@ -144,22 +170,30 @@ export async function obtener(id) {
   return rows[0] ?? null;
 }
 
-// Al aprobar vacaciones o incapacidad, se reflejan en asistencias (días hábiles)
-export async function resolver(sol, estado) {
+// Al aprobar, los días hábiles quedan en asistencias: vacaciones, incapacidad o permiso con/sin goce.
+// Un permiso genérico ("PERMISO") se confirma como PERMISO_GOCE o PERMISO_SIN_GOCE según decida RH;
+// los días sin goce se descuentan en la nómina igual que una falta.
+export async function resolver(sol, estado, { goce, comentario, usuario } = {}) {
+  let tipo = sol.tipo;
+  if (estado === 'APROBADO' && sol.tipo === 'PERMISO') tipo = goce ? 'PERMISO_GOCE' : 'PERMISO_SIN_GOCE';
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const { rows } = await client.query(
-      'UPDATE solicitudes_permisos SET estado_aprobacion = $2 WHERE id_solicitud = $1 RETURNING *',
-      [sol.id_solicitud, estado]);
-    if (estado === 'APROBADO' && ['VACACIONES', 'INCAPACIDAD'].includes(sol.tipo)) {
+    const { rows } = await client.query(`
+      UPDATE solicitudes_permisos SET estado_aprobacion = $2, tipo = $3, comentario_admin = $4,
+             resuelto_en = CURRENT_TIMESTAMP, id_usuario_resolvio = $5
+      WHERE id_solicitud = $1 RETURNING *`,
+    [sol.id_solicitud, estado, tipo, comentario || null, usuario?.id_usuario ?? null]);
+    if (estado === 'APROBADO' && ['VACACIONES', 'INCAPACIDAD', 'PERMISO_GOCE', 'PERMISO_SIN_GOCE'].includes(tipo)) {
+      // Un día ya marcado como falta se justifica con el permiso aprobado
       await client.query(`
         INSERT INTO asistencias (id_empleado, fecha, estatus, origen)
         SELECT $1, d::date, $4, 'MANUAL'
         FROM generate_series($2::date, $3::date, INTERVAL '1 day') d
         WHERE EXTRACT(ISODOW FROM d) < 6
-        ON CONFLICT (id_empleado, fecha) DO NOTHING`,
-        [sol.id_empleado, sol.fecha_inicio, sol.fecha_fin, sol.tipo]);
+        ON CONFLICT (id_empleado, fecha) DO UPDATE SET estatus = EXCLUDED.estatus, hora_entrada = NULL, hora_salida = NULL
+        WHERE asistencias.estatus = 'FALTA'`,
+      [sol.id_empleado, sol.fecha_inicio, sol.fecha_fin, tipo]);
     }
     await client.query('COMMIT');
     return rows[0];

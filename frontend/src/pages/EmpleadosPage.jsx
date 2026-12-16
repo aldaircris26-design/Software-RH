@@ -3,6 +3,7 @@ import { Vacio, Cargando } from '../components/UI.jsx';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../services/api.js';
+import { AvatarEmpleado } from '../components/Foto.jsx';
 import Badge from '../components/Badge.jsx';
 import { nombreCompleto, fecha, iniciales } from '../utils.js';
 
@@ -82,7 +83,7 @@ export default function EmpleadosPage() {
                 <tr key={e.id_empleado} className="clic" onClick={() => navigate(`/empleados/${e.id_empleado}`)}>
                   <td>
                     <div className="person">
-                      <span className="avatar">{iniciales(e)}</span>
+                      <AvatarEmpleado id={e.id_empleado} version={e.foto_version} persona={e} />
                       <div>
                         <strong>{nombreCompleto(e)}</strong>
                         <small className="mono">{e.curp}</small>

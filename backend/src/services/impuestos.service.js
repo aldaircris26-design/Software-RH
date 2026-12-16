@@ -85,7 +85,7 @@ export async function calcularImpuestos(client, n) {
     JOIN conceptos_nomina c ON c.id_concepto = d.id_concepto
     LEFT JOIN v_contrato_actual ct ON ct.id_empleado = d.id_empleado
     LEFT JOIN LATERAL (SELECT COUNT(*) AS faltas FROM asistencias a WHERE a.id_empleado = d.id_empleado
-                       AND a.estatus = 'FALTA' AND a.fecha BETWEEN $2 AND $3) f ON TRUE
+                       AND a.estatus IN ('FALTA', 'PERMISO_SIN_GOCE') AND a.fecha BETWEEN $2 AND $3) f ON TRUE
     WHERE d.id_nomina = $1 AND c.tipo = 'PERCEPCION'
     GROUP BY d.id_empleado, c.codigo`, [n.id_nomina, inicio, fin]);
 

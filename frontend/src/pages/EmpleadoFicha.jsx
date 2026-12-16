@@ -5,7 +5,10 @@ import { api } from '../services/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import Badge from '../components/Badge.jsx';
 import { Cargando, ErrorCarga, Girando, Modal, useAviso } from '../components/UI.jsx';
-import { nombreCompleto, fecha, dinero, iniciales, hoyISO } from '../utils.js';
+import { nombreCompleto, fecha, dinero, hoyISO } from '../utils.js';
+import { AvatarEmpleado, CambiarFoto } from '../components/Foto.jsx';
+import Credencial from '../components/Credencial.jsx';
+import { TIPOS as TIPOS_PERMISO } from '../components/Solicitudes.jsx';
 
 const Dato = ({ label, children, mono }) => (
   <div className="dato">
@@ -32,6 +35,7 @@ export default function EmpleadoFicha() {
   if (!e) return <section className="card"><Cargando filas={6} /></section>;
 
   const c = e.contrato;
+  const esPropio = usuario.id_empleado === e.id_empleado;
 
   return (
     <>
@@ -40,10 +44,11 @@ export default function EmpleadoFicha() {
 
       <header className="page-head">
         <div className="person big">
-          <span className="avatar">{iniciales(e)}</span>
+          <AvatarEmpleado id={e.id_empleado} version={e.foto_version} persona={e} />
           <div>
             <h1>{nombreCompleto(e)}</h1>
             <p className="sub">{e.puesto} · {e.departamento} · {e.empresa}</p>
+            {(esPropio || administra) && <CambiarFoto idEmpleado={e.id_empleado} onCambio={cargar} texto={e.foto_version ? 'Cambiar foto' : 'Subir foto'} />}
           </div>
         </div>
         <div className="head-actions">
@@ -56,6 +61,8 @@ export default function EmpleadoFicha() {
       {e.estatus === 'BAJA' && e.fecha_baja && (
         <div className="info-box">Baja el {fecha(e.fecha_baja)}{e.motivo_baja && ` · ${MOTIVOS[e.motivo_baja] ?? e.motivo_baja}`}{e.nota_baja && ` · ${e.nota_baja}`}</div>
       )}
+
+      <Credencial e={e} />
 
       {c?.vencido && (
         <div className="alert-box">
@@ -130,7 +137,7 @@ export default function EmpleadoFicha() {
             <tbody>
               {e.permisos.map((p) => (
                 <tr key={p.id_solicitud}>
-                  <td>{{ VACACIONES: 'Vacaciones', INCAPACIDAD: 'Incapacidad', PERMISO_GOCE: 'Permiso con goce', PERMISO_SIN_GOCE: 'Permiso sin goce' }[p.tipo] ?? p.tipo}</td>
+                  <td>{TIPOS_PERMISO[p.tipo] ?? p.tipo}</td>
                   <td>{fecha(p.fecha_inicio)}</td>
                   <td>{fecha(p.fecha_fin)}</td>
                   <td><Badge>{p.estado_aprobacion}</Badge></td>

@@ -1,23 +1,13 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Banknote, CalendarHeart, FileCode2, FileDown, Gift, IdCard, Palmtree, Send } from 'lucide-react';
+import { Banknote, FileCode2, FileDown, Gift, IdCard, Palmtree } from 'lucide-react';
 import { api } from '../services/api.js';
 import { useCarga } from '../hooks.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { dinero, fecha, hoyISO } from '../utils.js';
 import { Cargando, ErrorCarga, Girando, Vacio, useAviso } from '../components/UI.jsx';
-import Badge from '../components/Badge.jsx';
+import { FormSolicitud, TarjetaSolicitud } from '../components/Solicitudes.jsx';
 
-const TIPOS = { VACACIONES: 'Vacaciones', PERMISO_GOCE: 'Permiso con goce de sueldo', PERMISO_SIN_GOCE: 'Permiso sin goce de sueldo', INCAPACIDAD: 'Incapacidad' };
-
-// Mismo criterio que el servidor: cuentan de lunes a viernes
-function diasHabiles(inicio, fin) {
-  if (!inicio || !fin || fin < inicio) return 0;
-  let n = 0;
-  const d = new Date(`${inicio}T12:00:00`); const f = new Date(`${fin}T12:00:00`);
-  while (d <= f) { if (d.getDay() !== 0 && d.getDay() !== 6) n += 1; d.setDate(d.getDate() + 1); }
-  return n;
-}
 
 function TarjetaVacaciones({ saldo }) {
   if (saldo.anios < 1) {
@@ -54,48 +44,6 @@ function TarjetaVacaciones({ saldo }) {
         <div><span>En tu próximo aniversario</span><strong>{saldo.dias_proximo_anio} días · {fecha(saldo.proximo_aniversario)}</strong></div>
       </div>
     </section>
-  );
-}
-
-function PedirDias({ saldo, onEnviado }) {
-  const aviso = useAviso();
-  const [f, setF] = useState({ tipo: 'VACACIONES', fecha_inicio: '', fecha_fin: '' });
-  const [enviando, setEnviando] = useState(false);
-  const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
-  const dias = diasHabiles(f.fecha_inicio, f.fecha_fin);
-  const libres = saldo ? Math.max(saldo.correspondientes - saldo.usados - saldo.pendientes, 0) : 0;
-  const excede = f.tipo === 'VACACIONES' && dias > libres;
-
-  async function enviar(e) {
-    e.preventDefault();
-    setEnviando(true);
-    try {
-      await api.crearPermiso(f);
-      aviso(`Solicitud enviada: ${TIPOS[f.tipo].toLowerCase()}, ${dias} día(s). RH te avisará cuando la revise.`);
-      setF({ tipo: f.tipo, fecha_inicio: '', fecha_fin: '' });
-      onEnviado();
-    } catch (err) { aviso(err.message, 'error'); } finally { setEnviando(false); }
-  }
-
-  return (
-    <form className="card" onSubmit={enviar}>
-      <h2><CalendarHeart size={17} style={{ verticalAlign: -3, marginRight: 6 }} />Pedir días</h2>
-      <div className="form-grid">
-        <label className="field"><span>Tipo</span>
-          <select value={f.tipo} onChange={set('tipo')}>{Object.entries(TIPOS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
-        </label>
-        <label className="field"><span>Desde</span><input type="date" min={hoyISO()} value={f.fecha_inicio} onChange={set('fecha_inicio')} required /></label>
-        <label className="field"><span>Hasta</span><input type="date" min={f.fecha_inicio || hoyISO()} value={f.fecha_fin} onChange={set('fecha_fin')} required /></label>
-      </div>
-      {dias > 0 && (
-        <p className={excede ? 'hint-danger' : 'sub'} style={{ marginTop: 12 }}>
-          {dias} día(s) hábil(es){f.tipo === 'VACACIONES' && (excede ? ` · solo tienes ${libres} libre(s); RH puede rechazarla` : ` · te quedarían ${libres - dias}`)}
-        </p>
-      )}
-      <div className="actions inline">
-        <button className="btn primary" disabled={enviando || !dias}>{enviando ? <Girando /> : <Send />} Enviar solicitud</button>
-      </div>
-    </form>
   );
 }
 
@@ -166,7 +114,8 @@ export default function MiPortal() {
       <div className="grid-2">
         {saldo.error ? <ErrorCarga error={saldo.error} reintentar={saldo.recargar} /> : !saldo.datos
           ? <section className="card"><Cargando /></section> : <TarjetaVacaciones saldo={saldo.datos} />}
-        <PedirDias saldo={saldo.datos} onEnviado={() => { saldo.recargar(); solicitudes.recargar(); }} />
+        <FormSolicitud idEmpleado={usuario.id_empleado} saldo={saldo.datos} titulo="Pedir días"
+          onEnviada={() => { saldo.recargar(); solicitudes.recargar(); }} />
       </div>
 
       <div className="grid-2">
@@ -207,17 +156,9 @@ export default function MiPortal() {
           {!solicitudes.datos ? <Cargando /> : !misSolicitudes.length ? (
             <p className="muted">Todavía no has pedido días.</p>
           ) : (
-            <ul className="lista-recibos">
-              {misSolicitudes.map((s) => (
-                <li key={s.id_solicitud}>
-                  <span>
-                    <strong>{TIPOS[s.tipo] ?? s.tipo}</strong>
-                    <span className="block">{fecha(s.fecha_inicio)} – {fecha(s.fecha_fin)}</span>
-                  </span>
-                  <Badge>{s.estado_aprobacion}</Badge>
-                </li>
-              ))}
-            </ul>
+            <div className="solicitudes compactas">
+              {misSolicitudes.map((s) => <TarjetaSolicitud key={s.id_solicitud} p={s} />)}
+            </div>
           )}
           <Link className="muted-link" to="/permisos" style={{ display: 'inline-block', marginTop: 12 }}>Ver todas</Link>
         </section>
