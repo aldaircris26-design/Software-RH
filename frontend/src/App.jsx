@@ -1,4 +1,4 @@
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from './context/AuthContext.jsx';
 import Layout from './components/Layout.jsx';
 import Login from './pages/Login.jsx';
@@ -24,6 +24,7 @@ import MiPortal from './pages/MiPortal.jsx';
 import RecursosHumanos from './pages/RecursosHumanos.jsx';
 import Costos from './pages/Costos.jsx';
 import Importar from './pages/Importar.jsx';
+import Bienvenida from './pages/Bienvenida.jsx';
 
 const STAFF = ['SUPER_ADMIN', 'CONTADOR', 'ADMIN_EMPRESA'];
 const INVENTARIO = ['SUPER_ADMIN', 'ADMIN_EMPRESA', 'ALMACEN'];
@@ -36,6 +37,12 @@ function Solo({ roles, children }) {
 
 export default function App() {
   const { usuario } = useAuth();
+  const { pathname } = useLocation();
+
+  // Enlace de bienvenida para nuevos ingresos: público, con o sin sesión iniciada
+  if (pathname.startsWith('/bienvenida/')) {
+    return <Routes><Route path="/bienvenida/:token" element={<Bienvenida />} /></Routes>;
+  }
 
   if (!usuario) {
     return (

@@ -1,15 +1,17 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Archive, BellRing, Cake, CalendarDays, CheckCheck, FileClock, Gift, HandCoins, Megaphone, Plus, Settings2, UserPen, Users } from 'lucide-react';
+import { Archive, BellRing, Cake, CalendarDays, CheckCheck, FileClock, Gift, HandCoins, Megaphone, Plus, Settings2, UserPen, UserPlus, Users } from 'lucide-react';
 import { api } from '../services/api.js';
 import { useCarga } from '../hooks.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { dinero, fecha } from '../utils.js';
 import { Cargando, ErrorCarga, Girando, Modal, Vacio, useAviso, useConfirmar } from '../components/UI.jsx';
 import Badge from '../components/Badge.jsx';
+import Ingresos from './Ingresos.jsx';
 
 const PESTANAS = [
   { id: 'pendientes', label: 'Pendientes', icono: BellRing },
+  { id: 'ingresos', label: 'Nuevos ingresos', icono: UserPlus, roles: ['SUPER_ADMIN', 'ADMIN_EMPRESA'] },
   { id: 'calendario', label: 'Calendario de pagos', icono: CalendarDays },
   { id: 'aguinaldo', label: 'Aguinaldo', icono: Gift },
   { id: 'prestamos', label: 'Préstamos', icono: HandCoins },
@@ -26,7 +28,9 @@ const cuando = (iso) => {
 
 export default function RecursosHumanos() {
   const [params, setParams] = useSearchParams();
-  const tab = PESTANAS.some((p) => p.id === params.get('vista')) ? params.get('vista') : 'pendientes';
+  const { puede } = useAuth();
+  const pestanas = PESTANAS.filter((p) => !p.roles || puede(...p.roles));
+  const tab = pestanas.some((p) => p.id === params.get('vista')) ? params.get('vista') : 'pendientes';
   return (
     <>
       <header className="page-head">
@@ -36,7 +40,7 @@ export default function RecursosHumanos() {
         </div>
       </header>
       <nav className="pestanas" role="tablist">
-        {PESTANAS.map(({ id, label, icono: I }) => (
+        {pestanas.map(({ id, label, icono: I }) => (
           <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'activa' : ''}
             onClick={() => setParams(id === 'pendientes' ? {} : { vista: id })}>
             <I aria-hidden="true" /> {label}
@@ -44,6 +48,7 @@ export default function RecursosHumanos() {
         ))}
       </nav>
       {tab === 'pendientes' && <Pendientes />}
+      {tab === 'ingresos' && <Ingresos />}
       {tab === 'calendario' && <Calendario />}
       {tab === 'aguinaldo' && <Aguinaldo />}
       {tab === 'prestamos' && <Prestamos />}

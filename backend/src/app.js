@@ -18,6 +18,7 @@ import rhRoutes from './routes/rh.routes.js';
 import costosRoutes from './routes/costos.routes.js';
 import importarRoutes from './routes/importar.routes.js';
 import portalRoutes from './routes/portal.routes.js';
+import { publicas as bienvenidaRoutes, privadas as ingresosRoutes } from './routes/ingresos.routes.js';
 
 const app = express();
 
@@ -47,6 +48,8 @@ app.use(express.json());
 // Rutas públicas
 app.use('/api/health', healthRoutes);
 app.use('/api/auth', authRoutes);
+// Enlace de bienvenida: la persona contratada aún no tiene cuenta (el token del enlace es su acceso)
+app.use('/api/bienvenida', bienvenidaRoutes);
 
 // A partir de aquí todo requiere sesión
 app.use('/api', requireAuth);
@@ -59,6 +62,7 @@ app.use('/api/nominas', nominasRoutes);
 app.use('/api/alertas', alertasRoutes);
 app.use('/api/ia', iaRoutes);
 app.use('/api/inventario', inventarioRoutes);
+app.use('/api/rh/ingresos', ingresosRoutes);
 app.use('/api/rh', rhRoutes);
 app.use('/api/costos', costosRoutes);
 app.use('/api/importar', importarRoutes);
@@ -72,7 +76,7 @@ app.use((req, res) => {
 
 // Traduce errores a mensajes entendibles
 app.use((err, req, res, next) => {
-  if (err.status) return res.status(err.status).json({ error: err.message, ...(err.codigo ? { codigo: err.codigo } : {}) });
+  if (err.status) return res.status(err.status).json({ error: err.message, ...(err.codigo ? { codigo: err.codigo } : {}), ...(err.errores ? { errores: err.errores } : {}) });
   if (err.code === 'LIMIT_FILE_SIZE') return res.status(400).json({ error: 'El archivo no puede pesar más de 5 MB' });
 
   switch (err.code) {

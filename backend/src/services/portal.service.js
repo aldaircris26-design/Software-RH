@@ -1,3 +1,4 @@
+import { extraerDocumento } from '../ia/documentos.js';
 import { createHash, randomBytes } from 'node:crypto';
 import PDFDocument from 'pdfkit';
 import QRCode from 'qrcode';
@@ -118,15 +119,34 @@ export async function revisarCambio(idCambio, alcance, usuario) {
 }
 
 // ---------- Expediente: el empleado sube el documento que le falta ----------
+// Documentos de los que se pueden leer CURP, RFC, NSS o domicilio
+export const LEIBLES = ['INE', 'CURP', 'CONSTANCIA_FISCAL', 'NSS', 'COMPROBANTE_DOMICILIO'];
+
+// Lectura del archivo (IA o reglas sobre el PDF); si no se puede, se guarda el documento de todos modos
+export async function leerDatos(tipo, archivo) {
+  if (!LEIBLES.includes(tipo)) return null;
+  try {
+    const r = await Promise.race([extraerDocumento(archivo.buffer, archivo.mimetype),
+      new Promise((_, mal) => setTimeout(() => mal(new Error('tiempo')), 25000))]);
+    const d = r.datos;
+    const utiles = Object.fromEntries(['curp', 'rfc', 'nss', 'domicilio', 'codigo_postal', 'nombres', 'primer_apellido', 'segundo_apellido']
+      .filter((k) => d[k]).map((k) => [k, d[k]]));
+    return Object.keys(utiles).length ? { metodo: r.metodo, datos: utiles, advertencias: r.advertencias ?? [] } : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function subirDocumento(idEmpleado, tipo, archivo, porEmpleado, usuario) {
   if (!DOCUMENTOS[tipo]) throw errorHttp(400, 'Documento no válido');
+  const leidos = await leerDatos(tipo, archivo);
   await pool.query(`
-    INSERT INTO documentos_empleado (id_empleado, tipo, id_usuario, archivo_nombre, archivo_mime, archivo, subido_por_empleado, revisado_en)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, CASE WHEN $7 THEN NULL ELSE CURRENT_TIMESTAMP END)
+    INSERT INTO documentos_empleado (id_empleado, tipo, id_usuario, archivo_nombre, archivo_mime, archivo, subido_por_empleado, revisado_en, datos_extraidos)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, CASE WHEN $7 THEN NULL ELSE CURRENT_TIMESTAMP END, $8)
     ON CONFLICT (id_empleado, tipo) DO UPDATE SET entregado_en = CURRENT_DATE, id_usuario = EXCLUDED.id_usuario,
       archivo_nombre = EXCLUDED.archivo_nombre, archivo_mime = EXCLUDED.archivo_mime, archivo = EXCLUDED.archivo,
-      subido_por_empleado = EXCLUDED.subido_por_empleado, revisado_en = EXCLUDED.revisado_en`,
-  [idEmpleado, tipo, usuario.id_usuario, archivo.originalname.slice(0, 160), archivo.mimetype, archivo.buffer, porEmpleado]);
+      subido_por_empleado = EXCLUDED.subido_por_empleado, revisado_en = EXCLUDED.revisado_en, datos_extraidos = EXCLUDED.datos_extraidos`,
+  [idEmpleado, tipo, usuario.id_usuario, archivo.originalname.slice(0, 160), archivo.mimetype, archivo.buffer, porEmpleado, leidos]);
   // Un archivo nuevo deja atrás el rechazo anterior
   await pool.query('DELETE FROM documentos_rechazos WHERE id_empleado = $1 AND tipo = $2', [idEmpleado, tipo]);
   return documentos(idEmpleado);

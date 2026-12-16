@@ -1,4 +1,4 @@
-import { ArrowLeft, Banknote, Check, CircleAlert, Clock3, Eye, FileBadge, FileDown, FileText, House, Pencil, Star, Upload, UserCheck, UserMinus } from 'lucide-react';
+import { ArrowLeft, Banknote, Check, CircleAlert, Clock3, Eye, FileBadge, FileDown, FileText, House, Pencil, Sparkles, Star, Upload, UserCheck, UserMinus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useParams, useLocation } from 'react-router-dom';
 import { api } from '../services/api.js';
@@ -175,7 +175,7 @@ export default function EmpleadoFicha() {
 
       {(esStaff || esPropio) && <CreditoInfonavit idEmpleado={e.id_empleado} editable={esStaff} esPropio={esPropio} />}
 
-      {(esStaff || esPropio) && <Expediente idEmpleado={e.id_empleado} puedeMarcar={administra} puedeSubir={esPropio || administra} esPropio={esPropio} />}
+      {(esStaff || esPropio) && <Expediente idEmpleado={e.id_empleado} puedeMarcar={administra} puedeSubir={esPropio || administra} esPropio={esPropio} empleado={e} onFichaCambio={cargar} />}
 
       {(e.expedientes_digitales?.length > 0 || e.evaluaciones_desempeno?.length > 0) && (
         <div className="grid-2">
@@ -205,7 +205,15 @@ function antiguedad(ingreso, baja) {
 const MOTIVOS = { RENUNCIA: 'Renuncia voluntaria', FIN_CONTRATO: 'Fin de contrato', DESPIDO_JUSTIFICADO: 'Despido justificado', DESPIDO_INJUSTIFICADO: 'Despido injustificado' };
 
 // Expediente digital con semáforo: verde entregado, ámbar pendiente. El empleado puede subir lo que le falta.
-function Expediente({ idEmpleado, puedeMarcar, puedeSubir, esPropio }) {
+// Campos que se pueden pasar de un documento a la ficha y cómo se comparan
+const LEIDOS = [['curp', 'CURP'], ['rfc', 'RFC'], ['nss', 'NSS'], ['codigo_postal', 'C.P.'], ['domicilio', 'Domicilio']];
+const normal = (v) => String(v ?? '').trim().toUpperCase().replace(/\s+/g, ' ');
+function diferenciasLeidas(leidos, e) {
+  if (!leidos || !e) return [];
+  return LEIDOS.filter(([k]) => leidos[k] && normal(leidos[k]) !== normal(e[k])).map(([k, n]) => ({ k, n, v: leidos[k], actual: e[k] }));
+}
+
+function Expediente({ idEmpleado, puedeMarcar, puedeSubir, esPropio, empleado, onFichaCambio }) {
   const aviso = useAviso();
   const [docs, setDocs] = useState(null);
   const [ocupado, setOcupado] = useState('');
@@ -257,6 +265,13 @@ function Expediente({ idEmpleado, puedeMarcar, puedeSubir, esPropio }) {
             </button>
             <div className="doc-info">
               <strong>{d.nombre}</strong>
+              {puedeMarcar && diferenciasLeidas(d.datos_leidos, empleado).length > 0 && (
+                <span className="datos-leidos">
+                  <Sparkles aria-hidden="true" /> Leído del documento: {diferenciasLeidas(d.datos_leidos, empleado).map((x) => `${x.n} ${x.v}${x.actual ? ` (en la ficha: ${x.actual})` : ''}`).join(' · ')}
+                  <button type="button" className="link-quitar" disabled={!!ocupado}
+                    onClick={() => hacer(`a${d.tipo}`, async () => { const r = await api.aplicarDatosDocumento(idEmpleado, d.tipo); aviso(`Ficha actualizada: ${r.aplicados.join(', ')}`); onFichaCambio?.(); })}>Pasar a la ficha</button>
+                </span>
+              )}
               <small>
                 {d.en_revision ? `Enviado el ${fecha(d.entregado_en)} · en revisión de RH`
                   : d.entregado_en ? `Entregado el ${fecha(d.entregado_en)}${d.subido_por_empleado ? ' · subido en línea' : ''}`

@@ -1123,3 +1123,31 @@ tr.inactivo td { color: var(--tinta-3); }
 .info-boton:hover, .info-boton[aria-expanded='true'] { color: var(--sello); background: var(--sello-suave); }
 .info-boton:focus-visible { outline: 2px solid var(--sello); outline-offset: 1px; }
 .info-boton svg { width: 15px; height: 15px; }
+
+/* ---------- Nuevos ingresos y enlace de bienvenida ---------- */
+.enlace-caja { display: flex; gap: 8px; margin: 12px 0; }
+.enlace-caja input { flex: 1; min-width: 0; font-family: var(--mono); font-size: 0.8rem; }
+.acciones-fila { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+.ingreso-datos { margin-bottom: 8px; }
+.subtitulo { font-size: 0.92rem; margin: 18px 0 6px; }
+.lista-expediente.compacta li { padding: 7px 0; }
+.lista-expediente .check:empty { border-color: var(--ambar); background: var(--ambar-suave); }
+.check-linea { display: flex; gap: 10px; align-items: flex-start; font-size: 0.87rem; grid-column: 1 / -1; line-height: 1.45; }
+.check-linea input { margin-top: 3px; width: 16px; height: 16px; flex: none; accent-color: var(--sello); }
+.alerta-saldo ul { margin: 0; padding-left: 18px; }
+.bienvenida { min-height: 100vh; background: var(--papel); }
+.bienvenida-barra { display: flex; align-items: center; padding: 14px 24px; border-bottom: 1px solid var(--linea); background: var(--hoja); }
+.bienvenida-cuerpo { max-width: 860px; margin: 0 auto; padding: 28px 20px 64px; display: grid; gap: 18px; }
+.bienvenida-cuerpo form { display: grid; gap: 18px; }
+.bienvenida-cuerpo .card { margin: 0; }
+.bienvenida-intro h1 { font-size: 1.6rem; line-height: 1.25; margin: 0 0 8px; }
+.bienvenida-intro p { margin: 0; color: var(--tinta-2); max-width: 64ch; line-height: 1.55; }
+.bienvenida-aviso { text-align: center; padding: 40px 24px; }
+.bienvenida-aviso > svg { width: 40px; height: 40px; color: var(--ambar); }
+.bienvenida-aviso.ok > svg { color: var(--sello); }
+.bienvenida-aviso h1 { font-size: 1.35rem; margin: 12px 0 6px; }
+.bienvenida-aviso p { margin: 0 auto; max-width: 52ch; color: var(--tinta-2); line-height: 1.55; }
+@media (max-width: 600px) { .bienvenida-intro h1 { font-size: 1.3rem; } .bienvenida-cuerpo { padding: 18px 14px 48px; } }
+.datos-leidos { display: block; font-size: 0.78rem; color: var(--tinta-2); margin-top: 2px; }
+.datos-leidos svg { width: 13px; height: 13px; vertical-align: -2px; color: var(--sello); }
+.datos-leidos .link-quitar { margin-left: 6px; }

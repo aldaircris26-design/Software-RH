@@ -312,7 +312,7 @@ export async function cancelarPrestamo(id, alcance) {
 // ---------- Documentos del expediente ----------
 export async function documentos(idEmpleado) {
   const [{ rows }, { rows: rechazos }] = await Promise.all([
-    pool.query(`SELECT tipo, entregado_en, archivo_nombre, subido_por_empleado, revisado_en, archivo IS NOT NULL AS tiene_archivo
+    pool.query(`SELECT tipo, entregado_en, archivo_nombre, subido_por_empleado, revisado_en, datos_extraidos, archivo IS NOT NULL AS tiene_archivo
       FROM documentos_empleado WHERE id_empleado = $1`, [idEmpleado]),
     pool.query(`SELECT DISTINCT ON (tipo) tipo, motivo, creado_en FROM documentos_rechazos WHERE id_empleado = $1
       ORDER BY tipo, creado_en DESC`, [idEmpleado]),
@@ -323,6 +323,7 @@ export async function documentos(idEmpleado) {
     return { tipo, nombre, entregado_en: d?.entregado_en ?? null, tiene_archivo: d?.tiene_archivo ?? false,
       archivo_nombre: d?.archivo_nombre ?? null, subido_por_empleado: d?.subido_por_empleado ?? false,
       en_revision: Boolean(d?.subido_por_empleado && !d?.revisado_en),
+      datos_leidos: d?.datos_extraidos?.datos ?? null,
       rechazo: r ? { motivo: r.motivo, fecha: r.creado_en } : null };
   });
 }
@@ -342,6 +343,32 @@ export async function revisarDocumento(idEmpleado, tipo, aprobar, motivo, usuari
       [idEmpleado, tipo, String(motivo).trim().slice(0, 300), usuario.id_usuario]);
   }
   return documentos(idEmpleado);
+}
+
+// Pasa a la ficha los datos leídos de un documento (solo los que tienen formato válido)
+const CAMPOS_LEIDOS = {
+  curp: [/^[A-Z]{4}\d{6}[HM][A-Z]{5}[A-Z0-9]\d$/, 'CURP'], rfc: [/^[A-ZÑ&]{4}\d{6}[A-Z0-9]{3}$/, 'RFC'],
+  nss: [/^\d{11}$/, 'NSS'], codigo_postal: [/^\d{5}$/, 'Código postal'], domicilio: [/^.{8,250}$/, 'Domicilio'],
+};
+export async function aplicarDatosDocumento(idEmpleado, tipo, campos) {
+  const { rows: [d] } = await pool.query('SELECT datos_extraidos FROM documentos_empleado WHERE id_empleado = $1 AND tipo = $2', [idEmpleado, tipo]);
+  const leidos = d?.datos_extraidos?.datos;
+  if (!leidos) throw errorHttp(404, 'De ese documento no se leyeron datos');
+  const nuevos = {};
+  for (const [k, [re]] of Object.entries(CAMPOS_LEIDOS)) {
+    if (campos?.length && !campos.includes(k)) continue;
+    const v = k === 'domicilio' ? leidos[k] : String(leidos[k] ?? '').toUpperCase();
+    if (v && re.test(v)) nuevos[k] = v;
+  }
+  if (!Object.keys(nuevos).length) throw errorHttp(400, 'Los datos leídos no tienen un formato válido para pasarlos a la ficha');
+  const sets = Object.keys(nuevos).map((k, i) => `${k} = $${i + 2}`).join(', ');
+  try {
+    await pool.query(`UPDATE empleados SET ${sets} WHERE id_empleado = $1`, [idEmpleado, ...Object.values(nuevos)]);
+  } catch (e) {
+    if (e.code === '23505') throw errorHttp(409, 'Esa CURP, RFC o NSS ya está registrada en otro empleado');
+    throw e;
+  }
+  return { aplicados: Object.keys(nuevos).map((k) => CAMPOS_LEIDOS[k][1]) };
 }
 
 // Documentos que subieron los empleados y esperan la revisión de RH

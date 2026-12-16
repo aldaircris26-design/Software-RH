@@ -676,3 +676,38 @@ CREATE TABLE IF NOT EXISTS documentos_rechazos (
     creado_en    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS ix_documentos_rechazos ON documentos_rechazos (id_empleado, tipo);
+
+-- =============================================================
+-- 011: Datos leídos de los documentos y alta de nuevos ingresos con enlace de bienvenida
+-- =============================================================
+-- CURP, RFC, NSS y domicilio que se leyeron del archivo (RH decide si los pasa a la ficha)
+ALTER TABLE documentos_empleado ADD COLUMN IF NOT EXISTS datos_extraidos JSONB;
+
+-- Enlace de un solo uso para que la persona contratada mande sus datos y documentos sin tener cuenta
+CREATE TABLE IF NOT EXISTS invitaciones_ingreso (
+    id_invitacion  SERIAL PRIMARY KEY,
+    token_hash     CHAR(64) NOT NULL UNIQUE,
+    id_empresa     INT NOT NULL REFERENCES empresas(id_empresa) ON DELETE CASCADE,
+    id_puesto      INT REFERENCES puestos(id_puesto) ON DELETE SET NULL,
+    id_sucursal    INT REFERENCES sucursales(id_sucursal) ON DELETE SET NULL,
+    nombre         VARCHAR(120) NOT NULL,
+    correo         VARCHAR(160),
+    estado         VARCHAR(12) NOT NULL DEFAULT 'ABIERTA' CHECK (estado IN ('ABIERTA', 'ENVIADA', 'ACTIVADA', 'CANCELADA')),
+    datos          JSONB,
+    expira_en      TIMESTAMP NOT NULL,
+    enviado_en     TIMESTAMP,
+    activado_en    TIMESTAMP,
+    id_empleado    INT REFERENCES empleados(id_empleado) ON DELETE SET NULL,
+    creado_por     INT REFERENCES usuarios(id_usuario) ON DELETE SET NULL,
+    creado_en      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS invitaciones_documentos (
+    id_invitacion   INT NOT NULL REFERENCES invitaciones_ingreso(id_invitacion) ON DELETE CASCADE,
+    tipo            VARCHAR(30) NOT NULL,
+    archivo_nombre  VARCHAR(160) NOT NULL,
+    archivo_mime    VARCHAR(80) NOT NULL,
+    archivo         BYTEA NOT NULL,
+    datos_extraidos JSONB,
+    subido_en       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id_invitacion, tipo)
+);
