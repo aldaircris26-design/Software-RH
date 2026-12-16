@@ -64,7 +64,7 @@ router.patch('/:id/codigo-postal', permitir('SUPER_ADMIN', 'ADMIN_EMPRESA', 'CON
   res.json(await service.codigoPostal(e.id_empleado, cp));
 }));
 
-// ---- Foto de perfil: la ve y la cambia el propio empleado o RH de su empresa ----
+// ---- Foto de perfil: la ve RH de su empresa, pero solo la cambia el propio empleado ----
 const subirFoto = multer({ storage: multer.memoryStorage(), limits: { fileSize: 3 * 1024 * 1024 },
   fileFilter: (req, file, cb) => (['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype) ? cb(null, true)
     : cb(Object.assign(new Error('La foto debe ser JPG, PNG o WEBP'), { status: 400 }))) });
@@ -90,8 +90,10 @@ router.get('/:id/foto', h(async (req, res) => {
 }));
 
 router.put('/:id/foto', subirFoto.single('documento'), h(async (req, res) => {
+  const id = Number(req.params.id);
+  if (req.user.id_empleado !== id) throw errorHttp(403, 'Solo el propio empleado puede cambiar su foto desde su perfil');
   if (!req.file) throw errorHttp(400, 'Adjunta una imagen');
-  res.json(await service.guardarFoto(await accesoFoto(req), req.file));
+  res.json(await service.guardarFoto(id, req.file));
 }));
 
 // ---- Crédito INFONAVIT: lo registra RH o el contador con el aviso de retención; el empleado lo consulta ----

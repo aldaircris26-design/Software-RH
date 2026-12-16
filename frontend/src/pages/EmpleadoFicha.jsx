@@ -52,7 +52,7 @@ export default function EmpleadoFicha() {
           <div>
             <h1>{nombreCompleto(e)}</h1>
             <p className="sub">{e.puesto} · {e.departamento} · {e.empresa}</p>
-            {(esPropio || administra) && <CambiarFoto idEmpleado={e.id_empleado} onCambio={cargar} texto={e.foto_version ? 'Cambiar foto' : 'Subir foto'} />}
+            {esPropio && <CambiarFoto idEmpleado={e.id_empleado} onCambio={cargar} texto={e.foto_version ? 'Cambiar foto' : 'Subir foto'} />}
           </div>
         </div>
         <div className="head-actions">
