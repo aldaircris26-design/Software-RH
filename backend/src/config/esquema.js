@@ -79,6 +79,17 @@ export async function asegurarEsquema() {
       const portal = await client.query(
         "INSERT INTO migraciones_app (nombre) VALUES ('demo-valle-verde-portal-v1') ON CONFLICT DO NOTHING");
       if (portal.rowCount && await cargarDemoPortal(client)) console.log('🧪 Horarios, avisos y datos de contacto de la demostración agregados');
+      // Ana es la cuenta de empleada para enseñar el portal: se deja activa
+      const ana = await client.query(
+        "INSERT INTO migraciones_app (nombre) VALUES ('demo-valle-verde-ana-activa-v1') ON CONFLICT DO NOTHING");
+      if (ana.rowCount) {
+        const r = await client.query(`UPDATE empleados SET estatus = 'ACTIVO', fecha_baja = NULL, motivo_baja = NULL, nota_baja = NULL
+          WHERE correo_institucional = 'ana.torres@valleverde.mx' AND estatus = 'BAJA' RETURNING id_empleado`);
+        if (r.rowCount) {
+          await client.query('UPDATE usuarios SET activo = TRUE WHERE id_empleado = $1', [r.rows[0].id_empleado]);
+          console.log('🧪 Ana Torres reactivada en la demostración');
+        }
+      }
     }
     await client.query('COMMIT');
   } catch (e) {

@@ -594,3 +594,24 @@ export async function darDeBaja(idEmpleado, d, alcance) {
     client.release();
   }
 }
+
+// Reingreso: deshace una baja (por error o porque la persona regresa) y reactiva su acceso al sistema
+export async function reactivar(idEmpleado, alcance) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows: [e] } = await client.query(`
+      UPDATE empleados SET estatus = 'ACTIVO', fecha_baja = NULL, motivo_baja = NULL, nota_baja = NULL
+      WHERE id_empleado = $1 AND estatus = 'BAJA' AND ($2::int[] IS NULL OR id_empresa = ANY($2)) RETURNING *`,
+    [idEmpleado, alcance]);
+    if (!e) throw errorHttp(404, 'Empleado no encontrado o no está dado de baja');
+    await client.query('UPDATE usuarios SET activo = TRUE WHERE id_empleado = $1', [idEmpleado]);
+    await client.query('COMMIT');
+    return e;
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}

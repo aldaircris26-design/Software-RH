@@ -61,6 +61,10 @@ router.post('/bajas/:idEmpleado', permitir(...ADMINISTRA), h(async (req, res) =>
   res.json(await s.darDeBaja(await delEmpleado(req), req.body, alcance(req)));
 }));
 
+router.post('/bajas/:idEmpleado/reactivar', permitir(...ADMINISTRA), h(async (req, res) => {
+  res.json(await s.reactivar(await delEmpleado(req), alcance(req)));
+}));
+
 // Cambios de datos de contacto hechos por los empleados
 router.get('/cambios-datos', h(async (req, res) => res.json(await portal.cambiosPendientes(alcance(req)))));
 router.post('/cambios-datos/:id/revisado', h(async (req, res) => res.json(await portal.revisarCambio(Number(req.params.id), alcance(req), req.user))));

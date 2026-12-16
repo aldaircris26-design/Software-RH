@@ -1,10 +1,10 @@
-import { ArrowLeft, Banknote, Check, CircleAlert, FileBadge, FileDown, FileText, Pencil, Star, UserMinus } from 'lucide-react';
+import { ArrowLeft, Banknote, Check, CircleAlert, FileBadge, FileDown, FileText, Pencil, Star, UserCheck, UserMinus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useParams, useLocation } from 'react-router-dom';
 import { api } from '../services/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import Badge from '../components/Badge.jsx';
-import { Cargando, ErrorCarga, Girando, Modal, useAviso } from '../components/UI.jsx';
+import { Cargando, ErrorCarga, Girando, Modal, useAviso, useConfirmar } from '../components/UI.jsx';
 import { nombreCompleto, fecha, dinero, hoyISO } from '../utils.js';
 import { AvatarEmpleado, CambiarFoto } from '../components/Foto.jsx';
 import Credencial from '../components/Credencial.jsx';
@@ -60,6 +60,7 @@ export default function EmpleadoFicha() {
           {(esPropio || administra) && e.estatus === 'ACTIVO' && <Constancia idEmpleado={e.id_empleado} esPropio={esPropio} />}
           {esEmpleado && <Link to="/permisos" className="btn primary">Solicitar permiso</Link>}
           {administra && e.estatus !== 'BAJA' && <button className="btn" onClick={() => setBaja(true)}><UserMinus /> Dar de baja</button>}
+          {administra && e.estatus === 'BAJA' && <Reactivar e={e} onHecho={cargar} />}
         </div>
       </header>
 
@@ -348,6 +349,21 @@ function Horario({ horario, editable, idEmpleado, onGuardado }) {
       )}
     </section>
   );
+}
+
+// Reingreso: vuelve a ACTIVO y reactiva su cuenta del portal
+function Reactivar({ e, onHecho }) {
+  const aviso = useAviso();
+  const confirmar = useConfirmar();
+  const [ocupado, setOcupado] = useState(false);
+  async function reactivar() {
+    const ok = await confirmar({ titulo: 'Reactivar empleado', accion: 'Reactivar',
+      texto: `${nombreCompleto(e)} volverá a estar activo, entrará en las siguientes nóminas y podrá iniciar sesión otra vez. Revisa que su contrato siga vigente.` });
+    if (!ok) return;
+    setOcupado(true);
+    try { await api.reactivarEmpleado(e.id_empleado); aviso('Empleado reactivado'); onHecho(); } catch (err) { aviso(err.message, 'error'); } finally { setOcupado(false); }
+  }
+  return <button className="btn primary" disabled={ocupado} onClick={reactivar}>{ocupado ? <Girando /> : <UserCheck />} Reactivar</button>;
 }
 
 function Constancia({ idEmpleado, esPropio }) {

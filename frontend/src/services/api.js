@@ -153,6 +153,7 @@ export const api = {
   marcarDocumento: (id, tipo, entregado) => put(`/rh/documentos/${id}`, { tipo, entregado }),
   previaBaja: (id, d) => request(`/rh/bajas/${id}${qs(d)}`),
   darDeBaja: (id, d) => post(`/rh/bajas/${id}`, d),
+  reactivarEmpleado: (id) => post(`/rh/bajas/${id}/reactivar`, {}),
   reciboPDF: (idNomina, idEmpleado) => descargar(`/nominas/${idNomina}/recibos/${idEmpleado}/pdf`, { method: 'GET', nombrePorDefecto: 'recibo.pdf' }),
   recibosPDF: (idNomina) => descargar(`/nominas/${idNomina}/recibos-pdf`, { method: 'GET', nombrePorDefecto: 'recibos.pdf' }),
   calculoExcel: (idNomina) => descargar(`/nominas/${idNomina}/calculo-excel`, { method: 'GET', nombrePorDefecto: 'calculo-isr-imss.xlsx' }),
