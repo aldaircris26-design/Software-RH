@@ -954,3 +954,39 @@ tr.inactivo td { color: var(--tinta-3); }
   .pildora { margin-left: 0; }
   .lista-avisos .acciones-fila { grid-column: 1 / -1; grid-row: auto; justify-content: flex-start; }
 }
+
+/* ---------- Marca Nexora ---------- */
+.marca-nexora { display: inline-flex; align-items: center; gap: 12px; }
+.marca-texto { display: grid; line-height: 1.1; }
+.marca-texto strong { font-size: 1.2rem; font-weight: 700; letter-spacing: 0.02em; color: var(--tinta); }
+.marca-texto small { font-size: 0.8rem; color: var(--sello); font-weight: 600; letter-spacing: 0.06em; }
+.isotipo-nexora { display: block; flex: none; }
+.rail-marca .isotipo-nexora { border-radius: 12px; }
+
+/* ---------- Login: panel de marca ---------- */
+.login-arte { background: #0a2a21; color: #e9f4ef; justify-content: space-between; gap: 32px; padding: clamp(32px, 6vh, 64px) clamp(28px, 5vw, 80px); }
+.arte-fondo { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.arte-fondo span { position: absolute; border-radius: 50%; border: 1px solid rgba(123, 224, 185, 0.14); }
+.arte-fondo span:nth-child(1) { width: 720px; height: 720px; right: -260px; top: -240px; background: radial-gradient(circle at 30% 30%, rgba(17, 140, 104, 0.35), transparent 60%); }
+.arte-fondo span:nth-child(2) { width: 460px; height: 460px; right: -130px; top: -110px; border-color: rgba(123, 224, 185, 0.22); }
+.arte-fondo span:nth-child(3) { width: 900px; height: 900px; left: -520px; bottom: -640px; border-color: rgba(123, 224, 185, 0.1); }
+.arte-contenido { position: relative; margin: auto 0; display: grid; gap: 28px; max-width: 560px; }
+.arte-marca { display: flex; align-items: center; gap: 20px; }
+.arte-marca .isotipo-nexora { --marca-fondo: #12a37a; --marca-punto: #d7f7ea; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); border-radius: 16px; }
+.login-arte .arte-marca h2 { margin: 0; display: grid; line-height: 0.95; color: #ffffff; max-width: none; }
+.arte-marca h2 span:first-child { font-size: clamp(2.6rem, 5.2vw, 4.4rem); font-weight: 800; letter-spacing: 0.04em; }
+.arte-marca h2 span:last-child { font-size: clamp(0.95rem, 1.6vw, 1.25rem); font-weight: 600; letter-spacing: 0.42em; color: #7be0b9; margin-top: 8px; }
+.arte-lema { margin: 0; font-size: clamp(1.15rem, 1.8vw, 1.45rem); line-height: 1.4; color: #cfe6dc; max-width: 30ch; }
+.arte-pilares { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 18px; }
+.arte-pilares li { display: flex; gap: 14px; align-items: flex-start; padding-top: 18px; border-top: 1px solid rgba(123, 224, 185, 0.16); }
+.arte-pilares strong { display: block; color: #ffffff; font-size: 1rem; margin-bottom: 2px; }
+.arte-pilares small { color: #a9c9bc; font-size: 0.9rem; line-height: 1.45; }
+.pilar-icono { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; flex: none; background: rgba(123, 224, 185, 0.1); color: #7be0b9; }
+.pilar-icono svg { width: 20px; height: 20px; }
+.arte-pie { position: relative; margin: 0; font-size: 0.78rem; color: #7f9f93; }
+@media (min-width: 901px) { .login-tema { color: #e9f4ef; } }
+@media (max-width: 900px) {
+  .login-arte { min-height: auto; }
+  .arte-pilares { display: none; }
+  .arte-marca h2 span:first-child { font-size: 2.4rem; }
+}

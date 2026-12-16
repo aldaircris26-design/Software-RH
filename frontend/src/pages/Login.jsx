@@ -1,38 +1,17 @@
 import { useState } from 'react';
-import { LogIn, Info } from 'lucide-react';
+import { Banknote, Info, LogIn, PackageSearch, UsersRound } from 'lucide-react';
+import { IsotipoNexora, MarcaNexora } from '../components/MarcaNexora.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { CampoPassword } from '../components/CampoPassword.jsx';
 import { Girando } from '../components/UI.jsx';
 import BotonTema from '../components/BotonTema.jsx';
 
-// Una corrida de auditoría de ejemplo, línea por línea: la pieza memorable del inicio de sesión
-const LINEAS = [
-  <><span className="yo">rh@nexora</span> $ auditar nomina --periodo "1a quincena octubre"</>,
-  <>Revisando 8 recibos de Nexos Agro…</>,
-  <><span className="ok">✓</span> Sueldos contra contratos vigentes <span className="ok">8/8</span></>,
-  <><span className="ok">✓</span> Deducciones de ISR e IMSS dentro de rango</>,
-  <><span className="warn">!</span> Bono de puntualidad con 5 retardos en el periodo</>,
-  <><span className="mal">✗</span> Contrato vencido el 30/09 con pago en esta nómina</>,
-  <><span className="ia">IA</span>  El empleado 0142 cobra bono aunque llegó tarde 5 días;</>,
-  <>    revisa si aplica antes de pagar.</>,
-  <>Resultado: <span className="warn">2 alertas</span>, pago <span className="mal">bloqueado</span> hasta revisarlas.</>,
+// Lo que resuelve el sistema, en tres líneas
+const PILARES = [
+  { icono: Banknote, titulo: 'Nómina al día', texto: 'ISR, IMSS, aguinaldo y recibos timbrados, revisados antes de pagar.' },
+  { icono: UsersRound, titulo: 'Tu gente, en orden', texto: 'Expedientes, permisos, vacaciones y un portal para cada empleado.' },
+  { icono: PackageSearch, titulo: 'Inventario sin fugas', texto: 'Conteos por turno que muestran dónde y cuándo falta mercancía.' },
 ];
-
-function TerminalAuditoria() {
-  return (
-    <div className="terminal" aria-hidden="true">
-      <div className="terminal-cab"><i /><i /><i /><span>auditoría de nómina</span></div>
-      <div className="terminal-cuerpo">
-        {LINEAS.map((l, i) => (
-          <div key={i} className="t-linea" style={{ animationDelay: `${0.35 + i * (i === 0 ? 0 : 0.38)}s` }}>{l}</div>
-        ))}
-        <div className="t-linea" style={{ animationDelay: `${0.35 + LINEAS.length * 0.38}s` }}>
-          <span className="yo">rh@nexora</span> $ <span className="t-cursor" />
-        </div>
-      </div>
-    </div>
-  );
-}
 
 export default function Login() {
   const { entrar, aviso } = useAuth();
@@ -59,13 +38,7 @@ export default function Login() {
     <div className="login">
       <BotonTema className="login-tema" />
       <section className="login-form">
-        <div className="brand">
-          <span className="brand-mark">NX</span>
-          <div>
-            <strong>Nexora Systems RH</strong>
-            <small>Nómina, RH e inventario multiempresa</small>
-          </div>
-        </div>
+        <div className="brand"><MarcaNexora /></div>
         <h1>Inicia sesión</h1>
         <p>Usa el correo y la contraseña que te dio Recursos Humanos.</p>
 
@@ -86,9 +59,23 @@ export default function Login() {
       </section>
 
       <section className="login-arte">
-        <h2>Cada nómina se revisa antes de pagarse.</h2>
-        <p>Asistencias, permisos y recibos de todas tus empresas cliente en un solo lugar. Las reglas revisan cada recibo y la IA explica lo que no cuadra.</p>
-        <TerminalAuditoria />
+        <div className="arte-fondo" aria-hidden="true"><span /><span /><span /></div>
+        <div className="arte-contenido">
+          <div className="arte-marca">
+            <IsotipoNexora size={64} />
+            <h2><span>NEXORA</span><span>SYSTEMS RH</span></h2>
+          </div>
+          <p className="arte-lema">Tu gente, tu nómina y tu inventario en un solo sistema.</p>
+          <ul className="arte-pilares">
+            {PILARES.map(({ icono: I, titulo, texto }) => (
+              <li key={titulo}>
+                <span className="pilar-icono"><I aria-hidden="true" /></span>
+                <span><strong>{titulo}</strong><small>{texto}</small></span>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <p className="arte-pie">© {new Date().getFullYear()} Nexora Systems · Hecho en México</p>
       </section>
     </div>
   );

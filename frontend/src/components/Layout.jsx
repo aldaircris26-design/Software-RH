@@ -9,6 +9,7 @@ import { api } from '../services/api.js';
 import SesionMonitor from './SesionMonitor.jsx';
 import BotonTema from './BotonTema.jsx';
 import { AvatarEmpleado } from './Foto.jsx';
+import { IsotipoNexora } from './MarcaNexora.jsx';
 
 const STAFF = ['SUPER_ADMIN', 'CONTADOR', 'ADMIN_EMPRESA'];
 const INVENTARIO = ['SUPER_ADMIN', 'ADMIN_EMPRESA', 'ALMACEN'];
@@ -95,7 +96,7 @@ export default function Layout() {
   return (
     <div className="shell">
       <nav className="rail" aria-label="Menú principal">
-        <Link to="/" className="rail-marca" aria-label="Nexora Systems RH, inicio"><span className="brand-mark">NX</span></Link>
+        <Link to="/" className="rail-marca" aria-label="Nexora Systems RH, inicio"><IsotipoNexora size={38} /></Link>
         {grupos.map((g, n) => (
           <div key={n} style={{ display: 'contents' }}>
             {n > 0 && <span className="rail-sep" aria-hidden="true" />}
