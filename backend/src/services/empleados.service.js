@@ -128,3 +128,44 @@ export async function guardarFoto(id, archivo) {
   [id, archivo.mimetype, archivo.buffer]);
   return { ok: true };
 }
+
+// ---- Crédito INFONAVIT (aviso de retención) ----
+export async function creditoInfonavit(idEmpleado) {
+  const { rows } = await pool.query(`
+    SELECT c.*, u.nombre AS registrado_por FROM creditos_infonavit c LEFT JOIN usuarios u ON u.id_usuario = c.id_usuario
+    WHERE c.id_empleado = $1 ORDER BY c.activo DESC, c.registrado_en DESC LIMIT 5`, [idEmpleado]);
+  // Último descuento aplicado en una nómina, para que el trabajador vea cuánto se le retiene
+  const { rows: [ultimo] } = await pool.query(`
+    SELECT d.monto, n.periodo_nombre, n.fecha_pago FROM nominas_detalles d
+    JOIN conceptos_nomina c ON c.id_concepto = d.id_concepto AND c.codigo = 'D004'
+    JOIN nominas_cabecera n ON n.id_nomina = d.id_nomina AND n.estatus <> 'CANCELADA'
+    WHERE d.id_empleado = $1 ORDER BY n.fecha_fin DESC LIMIT 1`, [idEmpleado]);
+  return { activo: rows.find((r) => r.activo) ?? null, historial: rows.filter((r) => !r.activo), ultimo_descuento: ultimo ?? null };
+}
+
+export async function registrarCreditoInfonavit(idEmpleado, d, idUsuario) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    // Un aviso nuevo (modificación del descuento) sustituye al anterior
+    await client.query(`UPDATE creditos_infonavit SET activo = FALSE, fecha_fin = COALESCE(fecha_fin, $2::date - 1)
+      WHERE id_empleado = $1 AND activo`, [idEmpleado, d.fecha_inicio]);
+    const { rows: [c] } = await client.query(`
+      INSERT INTO creditos_infonavit (id_empleado, numero_credito, tipo_descuento, valor, fecha_inicio, id_usuario)
+      VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`, [idEmpleado, d.numero_credito, d.tipo_descuento, d.valor, d.fecha_inicio, idUsuario]);
+    await client.query('COMMIT');
+    return c;
+  } catch (e) {
+    await client.query('ROLLBACK');
+    throw e;
+  } finally {
+    client.release();
+  }
+}
+
+// Aviso de suspensión (o crédito liquidado): deja de descontarse desde la fecha indicada
+export async function suspenderCreditoInfonavit(idEmpleado, fecha) {
+  const { rows: [c] } = await pool.query(`UPDATE creditos_infonavit SET activo = FALSE, fecha_fin = $2
+    WHERE id_empleado = $1 AND activo RETURNING *`, [idEmpleado, fecha]);
+  return c ?? null;
+}

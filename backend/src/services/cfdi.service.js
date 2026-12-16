@@ -17,7 +17,7 @@ const CP = /^\d{5}$/;
 // Catálogos del SAT para el complemento de nómina
 const TIPO_PERCEPCION = { P001: ['001', 'Sueldos, salarios, rayas y jornales'], P002: ['010', 'Premios por puntualidad'],
   P003: ['019', 'Horas extra'], P004: ['019', 'Horas extra'], P005: ['021', 'Prima vacacional'], P006: ['002', 'Gratificación anual (aguinaldo)'] };
-const TIPO_DEDUCCION = { D001: ['002', 'ISR'], D002: ['001', 'Seguridad social'], D003: ['004', 'Otros (préstamo)'] };
+const TIPO_DEDUCCION = { D001: ['002', 'ISR'], D002: ['001', 'Seguridad social'], D003: ['004', 'Otros (préstamo)'], D004: ['010', 'Pago por crédito de vivienda (INFONAVIT)'] };
 const PERIODICIDAD = { SEMANAL: '02', CATORCENAL: '03', QUINCENAL: '04', MENSUAL: '05', EXTRAORDINARIA: '99' };
 const TIPO_CONTRATO = { INDETERMINADO: '01', DETERMINADO: '03', PRUEBA: '05' };
 

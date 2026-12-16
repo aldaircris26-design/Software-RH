@@ -173,3 +173,32 @@ export async function alertasAltasPendientes(id) {
   const m = await alertas.pendientesPor('id_nomina', [id], { severidad: 'ALTA' });
   return m.get(Number(id)) ?? 0;
 }
+
+// Costo para la empresa: lo que se paga al trabajador más cuotas patronales, fondo de retiro e INFONAVIT
+export async function costoPatronal(id) {
+  const { rows } = await pool.query(`
+    SELECT nc.id_empleado, e.numero_empleado, CONCAT_WS(' ', e.nombres, e.primer_apellido, e.segundo_apellido) AS nombre, nc.detalle,
+           em.prima_riesgo_trabajo
+    FROM nominas_calculo nc JOIN empleados e ON e.id_empleado = nc.id_empleado
+    JOIN nominas_cabecera n ON n.id_nomina = nc.id_nomina JOIN empresas em ON em.id_empresa = n.id_empresa
+    WHERE nc.id_nomina = $1 ORDER BY e.numero_empleado`, [id]);
+  const r2 = (x) => Math.round((Number(x) || 0) * 100) / 100;
+  const empleados = rows.map((r) => {
+    const d = r.detalle; const p = d.patronal;
+    const percepciones = r2(d.percepciones.reduce((t, l) => t + l.monto, 0));
+    return {
+      id_empleado: r.id_empleado, numero_empleado: r.numero_empleado, nombre: r.nombre, percepciones,
+      calculado: Boolean(p), sbc: p?.sbc ?? null, ceav_rango: p?.ceav_rango ?? null, cuotas: p?.cuotas ?? [], nota: p?.nota ?? null,
+      imss: p?.imss ?? 0, retiro: p?.retiro ?? 0, infonavit: p?.infonavit ?? 0, patronal: p?.total ?? 0,
+      costo_total: r2(percepciones + (p?.total ?? 0)), credito_infonavit: d.credito_infonavit ?? null,
+    };
+  });
+  const suma = (k) => r2(empleados.reduce((t, e) => t + e[k], 0));
+  return {
+    prima_riesgo: rows[0] ? Number(rows[0].prima_riesgo_trabajo) : null,
+    pendientes: empleados.filter((e) => !e.calculado).length,
+    totales: { percepciones: suma('percepciones'), imss: suma('imss'), retiro: suma('retiro'), infonavit: suma('infonavit'), patronal: suma('patronal'), costo_total: suma('costo_total'),
+      credito_infonavit: r2(empleados.reduce((t, e) => t + (e.credito_infonavit?.aplicado ? e.credito_infonavit.importe : 0), 0)) },
+    empleados,
+  };
+}

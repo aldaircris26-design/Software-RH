@@ -677,3 +677,30 @@ export async function cargarDemoPortal(client) {
   }
   return true;
 }
+
+// Prima de riesgo de cada empresa, créditos INFONAVIT de ejemplo y recálculo con cuotas patronales
+export async function cargarDemoInfonavit(client) {
+  const primas = { CVV150301AB1: 1.13065, DVV180715QX2: 2.5984, SAV190110KL3: 0.54355 };
+  const { rows: emps } = await client.query('SELECT id_empresa, rfc FROM empresas WHERE rfc = ANY($1)', [Object.keys(primas)]);
+  if (!emps.length) return null;
+  for (const e of emps) await client.query('UPDATE empresas SET prima_riesgo_trabajo = $2 WHERE id_empresa = $1', [e.id_empresa, primas[e.rfc]]);
+  const ids = emps.map((e) => e.id_empresa);
+  const creditos = [
+    ['VV-002', '1523847961', 'PORCENTAJE', 20], ['VV-003', '1622038475', 'CUOTA_FIJA', 980],
+    ['VV-011', '1418273645', 'VSM', 22.5], ['VV-015', '1720394851', 'CUOTA_FIJA', 2150],
+  ];
+  for (const [num, credito, tipo, valor] of creditos) {
+    await client.query(`
+      INSERT INTO creditos_infonavit (id_empleado, numero_credito, tipo_descuento, valor, fecha_inicio)
+      SELECT e.id_empleado, $2, $3, $4, '2026-09-01' FROM empleados e
+      WHERE e.numero_empleado = $1 AND e.id_empresa = ANY($5)
+        AND NOT EXISTS (SELECT 1 FROM creditos_infonavit c WHERE c.id_empleado = e.id_empleado)`, [num, credito, tipo, valor, ids]);
+  }
+  // Las nóminas pagadas o ya timbradas conservan sus descuentos; solo se les agrega el cálculo patronal
+  const { calcularImpuestos } = await import('../services/impuestos.service.js');
+  const { rows: nominas } = await client.query(`
+    SELECT n.*, EXISTS (SELECT 1 FROM cfdi_nomina c WHERE c.id_nomina = n.id_nomina) AS timbrada
+    FROM nominas_cabecera n WHERE n.id_empresa = ANY($1) AND n.estatus <> 'CANCELADA'`, [ids]);
+  for (const n of nominas) await calcularImpuestos(client, n, { aplicarCredito: n.estatus !== 'PAGADA' && !n.timbrada });
+  return nominas.length;
+}

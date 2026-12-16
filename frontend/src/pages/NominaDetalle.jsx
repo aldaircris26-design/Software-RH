@@ -5,7 +5,7 @@ import { api } from '../services/api.js';
 import { useCarga } from '../hooks.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useAviso, useConfirmar, Cargando, ErrorCarga, Girando } from '../components/UI.jsx';
-import { Sparkles, Calculator, ChevronDown, ChevronUp, Trash2, Save, FileDown, FileSpreadsheet, FileCode2, Stamp, FolderArchive } from 'lucide-react';
+import { Sparkles, Calculator, ChevronDown, ChevronUp, Trash2, Save, FileDown, FileSpreadsheet, FileCode2, Stamp, FolderArchive, Building2, Pencil } from 'lucide-react';
 import Badge from '../components/Badge.jsx';
 import AlertaItem from '../components/AlertaItem.jsx';
 import { dinero, fecha } from '../utils.js';
@@ -156,14 +156,19 @@ export default function NominaDetalle() {
         <PanelCfdi idNomina={id} estado={cfdi} operar={operar} idEmpresa={n.id_empresa} />
       )}
 
+      {n.recibos.length > 0 && (
+        <PanelCostoPatronal idNomina={id} idEmpresa={n.id_empresa} editable={editable} extraordinaria={n.tipo_periodo === 'EXTRAORDINARIA'}
+          version={`${n.totales.deducciones}-${n.recibos.length}`} />
+      )}
+
       <section className="card">
         <div className="card-head">
           <h2>Recibos por empleado</h2>
           {n.recibos.length > 0 && (
             <div className="head-actions">
               <button className="btn small" disabled={ocupado === 'excel'} onClick={() => descargarPDF('excel', () => api.calculoExcel(id))}
-                title="Hoja con el cálculo de ISR e IMSS de cada empleado, para que la revise el contador">
-                {ocupado === 'excel' ? <Girando /> : <FileSpreadsheet />} Cálculo ISR/IMSS (Excel)
+                title="ISR, IMSS obrero y patronal, fondo de retiro e INFONAVIT de cada empleado, para que lo revise el contador">
+                {ocupado === 'excel' ? <Girando /> : <FileSpreadsheet />} Cálculo para el contador (Excel)
               </button>
               <button className="btn small" disabled={ocupado === 'pdf'} onClick={() => descargarPDF('pdf', () => api.recibosPDF(id))}>
                 <FileDown /> {ocupado === 'pdf' ? 'Generando…' : 'Todos los recibos (PDF para firmar)'}
@@ -344,6 +349,133 @@ function PanelCfdi({ idNomina, estado, operar, idEmpresa }) {
             ))}
           </ul>
         </div>
+      )}
+    </section>
+  );
+}
+
+// Lo que la nómina le cuesta a la empresa además de lo que recibe el trabajador:
+// cuotas patronales del IMSS, fondo de retiro (Afore) e INFONAVIT
+const DESTINO = { imss: 'IMSS', retiro: 'Afore', infonavit: 'INFONAVIT' };
+function PanelCostoPatronal({ idNomina, idEmpresa, editable, extraordinaria, version }) {
+  const { puede } = useAuth();
+  const avisar = useAviso();
+  const { datos: c, error, recargar } = useCarga(() => api.costoPatronal(idNomina), [idNomina, version]);
+  const [abierto, setAbierto] = useState(null);
+  const [prima, setPrima] = useState(null);
+  const [guardando, setGuardando] = useState(false);
+  if (error) return <ErrorCarga error={error} reintentar={recargar} />;
+  if (!c) return <section className="card"><Cargando filas={3} /></section>;
+  const t = c.totales;
+  const puedePrima = puede('SUPER_ADMIN', 'ADMIN_EMPRESA');
+
+  async function guardarPrima(e) {
+    e.preventDefault();
+    setGuardando(true);
+    try {
+      await api.datosFiscalesEmpresa(idEmpresa, { prima_riesgo_trabajo: prima });
+      avisar(editable ? 'Prima guardada. Vuelve a generar los sueldos para recalcular esta nómina.' : 'Prima guardada. Se aplicará en las siguientes nóminas.');
+      setPrima(null);
+      recargar();
+    } catch (err) { avisar(err.message, 'error'); } finally { setGuardando(false); }
+  }
+
+  return (
+    <section className="card costo-patronal">
+      <div className="card-head">
+        <div>
+          <h2><Building2 aria-hidden="true" /> Costo para la empresa</h2>
+          <p className="sub">Cuotas que paga el patrón y no se descuentan al trabajador: IMSS, fondo de retiro (Afore) e INFONAVIT</p>
+        </div>
+        <div className="prima-rt">
+          {prima === null ? (
+            <>
+              <span>Prima de riesgo de trabajo <strong className="mono">{c.prima_riesgo?.toFixed(5)} %</strong></span>
+              {puedePrima && <button className="btn small ghost" onClick={() => setPrima(String(c.prima_riesgo ?? ''))}><Pencil /> Cambiar</button>}
+            </>
+          ) : (
+            <form onSubmit={guardarPrima} className="fila-arreglo">
+              <label htmlFor="prima-rt">Prima %</label>
+              <input id="prima-rt" type="number" step="0.00001" min="0.5" max="15" value={prima} onChange={(e) => setPrima(e.target.value)} autoFocus />
+              <button className="btn small primary" disabled={guardando}>{guardando ? <Girando /> : <Save />} Guardar</button>
+              <button type="button" className="btn small ghost" onClick={() => setPrima(null)}>Cancelar</button>
+            </form>
+          )}
+        </div>
+      </div>
+
+      {c.pendientes > 0 && (
+        <div className="faltantes">{c.pendientes} recibo(s) no tienen el cálculo patronal. {editable ? 'Pulsa “Generar sueldos, ISR e IMSS” para calcularlo.' : 'Se calculó con una versión anterior del sistema.'}</div>
+      )}
+      {extraordinaria ? (
+        <p className="sub">El aguinaldo ya forma parte del salario diario integrado, así que esta nómina no genera cuotas patronales aparte.</p>
+      ) : (
+        <>
+          <div className="costo-resumen">
+            <div><span>Pagado a empleados</span><strong>{dinero(t.percepciones)}</strong></div>
+            <div><span>IMSS patronal</span><strong>{dinero(t.imss)}</strong></div>
+            <div><span>Fondo de retiro (Afore)</span><strong>{dinero(t.retiro)}</strong><small>Retiro 2 % + cesantía y vejez</small></div>
+            <div><span>INFONAVIT 5 %</span><strong>{dinero(t.infonavit)}</strong><small>Va a la cuenta de vivienda de cada trabajador</small></div>
+            <div className="total"><span>Costo total</span><strong>{dinero(t.costo_total)}</strong>
+              <small>{t.percepciones > 0 ? `${((t.patronal / t.percepciones) * 100).toFixed(1)} % más que lo pagado` : ''}</small></div>
+          </div>
+          {t.credito_infonavit > 0 && (
+            <p className="sub">Además se retuvieron <strong>{dinero(t.credito_infonavit)}</strong> de créditos INFONAVIT a los trabajadores; el patrón los entera junto con la aportación del 5 %.</p>
+          )}
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Empleado</th><th className="num">Percepciones</th><th className="num">IMSS</th><th className="num">Afore</th><th className="num">INFONAVIT</th><th className="num">Costo total</th><th></th></tr>
+              </thead>
+              <tbody>
+                {c.empleados.map((e) => (
+                  <Fragment key={e.id_empleado}>
+                    <tr className="clic" onClick={() => setAbierto(abierto === e.id_empleado ? null : e.id_empleado)} aria-expanded={abierto === e.id_empleado}>
+                      <td>
+                        <strong>{e.nombre}</strong>
+                        <small className="block">{e.numero_empleado}{e.sbc ? ` · SBC ${dinero(e.sbc)}` : ''}{e.credito_infonavit ? ' · con crédito INFONAVIT' : ''}</small>
+                      </td>
+                      <td className="num">{dinero(e.percepciones)}</td>
+                      <td className="num">{dinero(e.imss)}</td>
+                      <td className="num">{dinero(e.retiro)}</td>
+                      <td className="num">{dinero(e.infonavit)}</td>
+                      <td className="num"><strong>{dinero(e.costo_total)}</strong></td>
+                      <td><span className="chev" aria-hidden="true">{abierto === e.id_empleado ? <ChevronUp /> : <ChevronDown />}</span></td>
+                    </tr>
+                    {abierto === e.id_empleado && (
+                      <tr className="sub-row">
+                        <td colSpan="7">
+                          {e.cuotas.length ? (
+                            <table className="compact conceptos">
+                              <tbody>
+                                {e.cuotas.map((q) => (
+                                  <tr key={q.clave}>
+                                    <td>{q.ramo}{q.clave === 'ceav' && e.ceav_rango ? <small className="block">Rango {e.ceav_rango}</small> : null}</td>
+                                    <td><Badge tono={q.grupo === 'imss' ? 'muted' : 'ok'}>{DESTINO[q.grupo]}</Badge></td>
+                                    <td className="num mono">{q.tasa == null ? '' : `${q.tasa} %`}</td>
+                                    <td className="num"><small>{dinero(q.base_diaria)} × {q.dias} días</small></td>
+                                    <td className="num">{dinero(q.importe)}</td>
+                                  </tr>
+                                ))}
+                                {e.credito_infonavit && (
+                                  <tr>
+                                    <td colSpan="3">Crédito INFONAVIT {e.credito_infonavit.numero} (se descuenta al trabajador)<small className="block">{e.credito_infonavit.formula}{e.credito_infonavit.nota ? ` · ${e.credito_infonavit.nota}` : ''}</small></td>
+                                    <td className="num"><small>{e.credito_infonavit.aplicado ? 'Descontado' : 'No aplicado en esta nómina'}</small></td>
+                                    <td className="num">−{dinero(e.credito_infonavit.aplicado ? e.credito_infonavit.importe : 0)}</td>
+                                  </tr>
+                                )}
+                              </tbody>
+                            </table>
+                          ) : <p className="sub">{e.nota ?? 'Sin cálculo patronal.'}</p>}
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
     </section>
   );

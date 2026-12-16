@@ -94,4 +94,43 @@ router.put('/:id/foto', subirFoto.single('documento'), h(async (req, res) => {
   res.json(await service.guardarFoto(await accesoFoto(req), req.file));
 }));
 
+// ---- Crédito INFONAVIT: lo registra RH o el contador con el aviso de retención; el empleado lo consulta ----
+async function fichaConAcceso(req, { soloStaff = false } = {}) {
+  const id = Number(req.params.id);
+  if (!STAFF.includes(req.user.rol)) {
+    if (soloStaff || req.user.id_empleado !== id) throw errorHttp(403, 'Solo puedes consultar tu propia información');
+    return id;
+  }
+  const e = await service.obtenerFicha(id);
+  if (!e) throw errorHttp(404, 'Empleado no encontrado');
+  exigirEmpresa(req, e.id_empresa);
+  return id;
+}
+
+router.get('/:id/infonavit', h(async (req, res) => {
+  res.json(await service.creditoInfonavit(await fichaConAcceso(req)));
+}));
+
+router.put('/:id/infonavit', permitir(...STAFF), h(async (req, res) => {
+  const id = await fichaConAcceso(req, { soloStaff: true });
+  const numero = String(req.body.numero_credito ?? '').trim();
+  const tipo = req.body.tipo_descuento;
+  const valor = Number(req.body.valor);
+  const fecha = String(req.body.fecha_inicio ?? '');
+  if (!/^\d{10}$/.test(numero)) throw errorHttp(400, 'El número de crédito INFONAVIT lleva 10 dígitos');
+  if (!['PORCENTAJE', 'CUOTA_FIJA', 'VSM'].includes(tipo)) throw errorHttp(400, 'Elige el tipo de descuento del aviso de retención');
+  if (!(valor > 0)) throw errorHttp(400, 'Indica el valor del descuento');
+  if (tipo === 'PORCENTAJE' && valor > 30) throw errorHttp(400, 'El descuento en porcentaje no puede pasar del 30 % del salario');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) throw errorHttp(400, 'Indica desde qué fecha se descuenta');
+  res.status(201).json(await service.registrarCreditoInfonavit(id, { numero_credito: numero, tipo_descuento: tipo, valor, fecha_inicio: fecha }, req.user.id_usuario));
+}));
+
+router.delete('/:id/infonavit', permitir(...STAFF), h(async (req, res) => {
+  const id = await fichaConAcceso(req, { soloStaff: true });
+  const fecha = /^\d{4}-\d{2}-\d{2}$/.test(req.body?.fecha ?? '') ? req.body.fecha : new Date().toLocaleDateString('en-CA');
+  const c = await service.suspenderCreditoInfonavit(id, fecha);
+  if (!c) throw errorHttp(404, 'El empleado no tiene un crédito INFONAVIT activo');
+  res.json(c);
+}));
+
 export default router;

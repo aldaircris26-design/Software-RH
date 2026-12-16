@@ -633,3 +633,31 @@ CREATE TABLE IF NOT EXISTS constancias_laborales (
     emitida_en   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     id_usuario   INT REFERENCES usuarios(id_usuario) ON DELETE SET NULL
 );
+
+-- =============================================================
+-- 009: Cuotas patronales del IMSS, fondo de retiro (SAR) e INFONAVIT
+-- =============================================================
+-- Prima de riesgo de trabajo de cada empresa (% sobre el SBC); 0.54355 es la prima media de la clase I
+ALTER TABLE empresas ADD COLUMN IF NOT EXISTS prima_riesgo_trabajo NUMERIC(8, 5) NOT NULL DEFAULT 0.54355;
+
+-- Unidad Mixta INFONAVIT: base de los créditos denominados en veces salario mínimo (VSM)
+ALTER TABLE parametros_anuales ADD COLUMN IF NOT EXISTS umi_diaria NUMERIC(10, 2);
+UPDATE parametros_anuales SET umi_diaria = 100.81 WHERE anio = 2026 AND umi_diaria IS NULL;
+
+-- Créditos INFONAVIT: el patrón descuenta la amortización según el aviso de retención
+CREATE TABLE IF NOT EXISTS creditos_infonavit (
+    id_credito      SERIAL PRIMARY KEY,
+    id_empleado     INT NOT NULL REFERENCES empleados(id_empleado) ON DELETE CASCADE,
+    numero_credito  VARCHAR(10) NOT NULL,
+    tipo_descuento  VARCHAR(12) NOT NULL CHECK (tipo_descuento IN ('PORCENTAJE', 'CUOTA_FIJA', 'VSM')),
+    valor           NUMERIC(12, 4) NOT NULL CHECK (valor > 0),
+    fecha_inicio    DATE NOT NULL,
+    fecha_fin       DATE,
+    activo          BOOLEAN NOT NULL DEFAULT TRUE,
+    id_usuario      INT REFERENCES usuarios(id_usuario) ON DELETE SET NULL,
+    registrado_en   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_credito_infonavit_activo ON creditos_infonavit (id_empleado) WHERE activo;
+
+INSERT INTO conceptos_nomina (codigo, nombre, tipo) VALUES ('D004', 'Crédito INFONAVIT', 'DEDUCCION')
+ON CONFLICT (codigo) DO NOTHING;

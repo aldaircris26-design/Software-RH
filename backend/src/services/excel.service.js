@@ -2,7 +2,8 @@ import ExcelJS from 'exceljs';
 import { pool } from '../config/db.js';
 import { errorHttp } from '../utils.js';
 import { aplicarMovimiento } from './inventario.service.js';
-import { TARIFA_MENSUAL_2026, CUOTAS_OBRERAS, parametros } from './impuestos.service.js';
+import { TARIFA_MENSUAL_2026, CUOTAS_OBRERAS, CUOTAS_PATRONALES, CEAV_PATRONAL_2026, parametros } from './impuestos.service.js';
+const r2x = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
 const VERDE = 'FF0B8A66';
 const MONEDA = '"$"#,##0.00';
@@ -49,7 +50,7 @@ export async function hojaContador(idNomina) {
   ws.addRow(['Revisión de cálculo: compare cada columna contra su sistema de nómina. Las fórmulas de las columnas en verde se pueden auditar.']);
   ws.addRow([]);
   const cab = ['No.', 'Empleado', 'RFC', 'Días', 'Salario diario', 'SDI', 'Total percepciones', 'Gravado', 'Exento',
-    'Límite inferior', 'Cuota fija', '% excedente', 'ISR según tarifa', 'Subsidio aplicado', 'ISR retenido', 'SBC', 'Días cotizados', 'Cuotas IMSS obrero'];
+    'Límite inferior', 'Cuota fija', '% excedente', 'ISR según tarifa', 'Subsidio aplicado', 'ISR retenido', 'SBC', 'Días cotizados', 'Cuotas IMSS obrero', 'Crédito INFONAVIT', 'IMSS patronal', 'Fondo de retiro (retiro + CyV)', 'INFONAVIT 5 %', 'Costo total para la empresa'];
   const filaCab = ws.addRow(cab);
   filaCab.font = { bold: true, color: { argb: 'FFFFFFFF' } };
   filaCab.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: VERDE } };
@@ -59,7 +60,8 @@ export async function hojaContador(idNomina) {
     const d = r.detalle; const isr = d.isr; const total = d.percepciones.reduce((t, p) => t + p.monto, 0);
     const fila = ws.addRow([r.numero_empleado, r.nombre, r.rfc, d.dias, d.salario_diario, d.sdi, total, d.total_gravado, d.total_exento,
       isr.limite_inferior ?? null, isr.cuota_fija ?? null, isr.tasa ? isr.tasa / 100 : null, isr.isr_tarifa, isr.subsidio, isr.isr_retenido,
-      d.imss.sbc ?? null, d.imss.dias_cotizados, d.imss.total]);
+      d.imss.sbc ?? null, d.imss.dias_cotizados, d.imss.total, d.credito_infonavit?.aplicado ? d.credito_infonavit.importe : 0,
+      d.patronal?.imss ?? null, d.patronal?.retiro ?? null, d.patronal?.infonavit ?? null, d.patronal ? r2x(total + d.patronal.total) : null]);
     const i = fila.number;
     if (isr.limite_inferior != null) {
       // ISR = cuota fija + (gravado − límite inferior) × tasa: fórmula visible para el contador
@@ -71,12 +73,12 @@ export async function hojaContador(idNomina) {
   const ultima = ws.rowCount;
   const tot = ws.addRow(['', 'Totales']);
   tot.font = { bold: true };
-  for (const c of [7, 8, 9, 13, 14, 15, 18]) {
+  for (const c of [7, 8, 9, 13, 14, 15, 18, 19, 20, 21, 22, 23]) {
     const letra = ws.getColumn(c).letter;
     tot.getCell(c).value = { formula: `SUM(${letra}${primera}:${letra}${ultima})` };
   }
   ws.getColumn(2).width = 30; ws.getColumn(3).width = 15;
-  for (const c of [5, 6, 7, 8, 9, 10, 11, 13, 14, 15, 16, 18]) ws.getColumn(c).numFmt = MONEDA;
+  for (const c of [5, 6, 7, 8, 9, 10, 11, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23]) ws.getColumn(c).numFmt = MONEDA;
   ws.getColumn(12).numFmt = '0.00%';
   ws.getRow(1).font = { bold: true, size: 12 };
   ws.views = [{ state: 'frozen', ySplit: 4, xSplit: 2 }];
@@ -99,11 +101,40 @@ export async function hojaContador(idNomina) {
   }
   wi.getColumn(4).numFmt = '0.000%';
 
-  // 4. Parámetros usados
+  // 4. Cuotas patronales por ramo: IMSS, fondo de retiro (SAR) e INFONAVIT
+  const wpat = wb.addWorksheet('Cuotas patronales');
+  encabezado(wpat, [['No.', 'no', 8], ['Empleado', 'nombre', 30], ['Ramo', 'ramo', 52], ['Va a', 'grupo', 16], ['Tasa patronal', 'tasa', 12],
+    ['Base diaria', 'base', 14, MONEDA], ['Días', 'dias', 8], ['Importe', 'importe', 14, MONEDA], ['Nota', 'nota', 40]]);
+  const DESTINO = { imss: 'IMSS', retiro: 'Afore (SAR)', infonavit: 'INFONAVIT' };
+  for (const r of rows) {
+    const p = r.detalle.patronal;
+    if (!p) { wpat.addRow({ no: r.numero_empleado, nombre: r.nombre, nota: 'Sin cálculo patronal: vuelve a generar los sueldos de la nómina' }); continue; }
+    if (!p.cuotas.length) { wpat.addRow({ no: r.numero_empleado, nombre: r.nombre, nota: p.nota }); continue; }
+    for (const c of p.cuotas) {
+      const f = wpat.addRow({ no: r.numero_empleado, nombre: r.nombre, ramo: c.ramo, grupo: DESTINO[c.grupo], tasa: c.tasa == null ? null : c.tasa / 100,
+        base: c.base_diaria, dias: c.dias, importe: c.importe, nota: c.clave === 'ceav' ? `Rango ${p.ceav_rango}` : '' });
+      if (c.tasa != null) f.getCell(8).value = { formula: `ROUND(F${f.number}*G${f.number}*E${f.number},2)`, result: c.importe };
+    }
+  }
+  wpat.getColumn(5).numFmt = '0.000%';
+
+  // 5. Créditos INFONAVIT descontados
+  const winf = wb.addWorksheet('Crédito INFONAVIT');
+  encabezado(winf, [['No.', 'no', 8], ['Empleado', 'nombre', 30], ['No. de crédito', 'numero', 14], ['Tipo de descuento', 'tipo', 34],
+    ['Valor', 'valor', 10], ['Cálculo', 'formula', 46], ['Descuento', 'importe', 14, MONEDA], ['Nota', 'nota', 40]]);
+  for (const r of rows) {
+    const c = r.detalle.credito_infonavit;
+    if (c) winf.addRow({ no: r.numero_empleado, nombre: r.nombre, numero: c.numero, tipo: c.tipo_texto, valor: c.valor, formula: c.formula,
+      importe: c.aplicado ? c.importe : 0, nota: c.aplicado ? (c.nota ?? '') : 'No se aplicó en esta nómina (ya estaba pagada o timbrada)' });
+  }
+  if (winf.rowCount === 1) winf.addRow({ nombre: 'Nadie en esta nómina tiene crédito INFONAVIT' });
+
+  // 6. Parámetros usados
   const wpar = wb.addWorksheet('Parámetros');
   encabezado(wpar, [['Concepto', 'k', 46], ['Valor', 'v', 18]]);
   [['UMA diaria', P.uma], ['Salario mínimo general', P.minimo], ['Subsidio para el empleo mensual', P.subsidio],
-    ['Tope de ingreso mensual para el subsidio', P.topeSubsidio], ['Días del mes para proporcionar la tarifa', 30.4]]
+    ['Tope de ingreso mensual para el subsidio', P.topeSubsidio], ['Días del mes para proporcionar la tarifa', 30.4],
+    ['UMI (créditos INFONAVIT en VSM)', P.umi], ['Tope del SBC', '25 UMA']]
     .forEach(([k, v]) => wpar.addRow({ k, v }));
   wpar.addRow({});
   wpar.addRow({ k: 'Tarifa mensual art. 96 LISR (Anexo 8 RMF 2026)' }).font = { bold: true };
@@ -113,10 +144,18 @@ export async function hojaContador(idNomina) {
   wpar.addRow({ k: 'Cuotas obreras IMSS' }).font = { bold: true };
   for (const c of CUOTAS_OBRERAS) wpar.addRow({ k: c.ramo, v: `${c.tasa} %` });
   wpar.addRow({});
+  wpar.addRow({ k: 'Cuotas patronales' }).font = { bold: true };
+  for (const c of CUOTAS_PATRONALES) wpar.addRow({ k: c.ramo, v: c.clave === 'riesgo' ? 'Prima de la empresa' : c.clave === 'ceav' ? 'Según tabla' : `${c.tasa} %` });
+  wpar.addRow({});
+  wpar.addRow({ k: 'Cesantía y vejez patronal 2026 (SBC en UMA)' }).font = { bold: true };
+  wpar.addRow({ k: '1.00 SM', v: '3.150 %' });
+  for (const [, t, rango] of CEAV_PATRONAL_2026) wpar.addRow({ k: rango, v: `${t} %` });
+  wpar.addRow({});
   wpar.addRow({ k: 'Simplificaciones que debe validar el contador:' }).font = { bold: true };
   ['Exenciones por periodo (horas extra 50 % hasta 5 UMA semanales, prima vacacional 15 UMA, aguinaldo 30 UMA) sin acumular lo exento en el año.',
     'Aguinaldo: ISR por diferencia de la tarifa mensual con y sin el pago (no se aplicó el art. 174 del Reglamento).',
-    'No incluye cuotas patronales, INFONAVIT ni impuesto estatal sobre nómina.',
+    'Las cuotas patronales se calculan por periodo; el IMSS (mensual) y el fondo de retiro e INFONAVIT (bimestral) se pagan con el SUA.',
+    'No incluye el impuesto estatal sobre nómina ni el seguro de daños del crédito INFONAVIT.',
     'Faltas: se descuentan hasta 7 días del periodo para cotizar al IMSS.']
     .forEach((t) => { const f = wpar.addRow({ k: t }); f.alignment = { wrapText: true }; });
   return { wb, nombre: `calculo-isr-imss-${n.id_nomina}.xlsx` };

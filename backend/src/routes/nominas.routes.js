@@ -123,6 +123,12 @@ router.get('/:id/calculo-excel', ver, h(async (req, res) => {
   await enviarExcel(res, wb, nombre);
 }));
 
+// Costo de la nómina para la empresa: cuotas patronales IMSS, fondo de retiro e INFONAVIT
+router.get('/:id/costo-patronal', ver, h(async (req, res) => {
+  await cargar(req);
+  res.json(await s.costoPatronal(Number(req.params.id)));
+}));
+
 // CFDI de nómina (timbrado simulado en la demo)
 router.get('/:id/cfdi', ver, h(async (req, res) => {
   await cargar(req);

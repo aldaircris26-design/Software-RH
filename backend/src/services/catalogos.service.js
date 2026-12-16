@@ -10,20 +10,21 @@ export async function listarEmpresas(alcance) {
   return rows;
 }
 
-export async function crearEmpresa({ rfc, razon_social, nombre_comercial, registro_patronal, codigo_postal }) {
+export async function crearEmpresa({ rfc, razon_social, nombre_comercial, registro_patronal, codigo_postal, prima_riesgo_trabajo }) {
   const { rows } = await pool.query(
-    `INSERT INTO empresas (rfc, razon_social, nombre_comercial, registro_patronal, codigo_postal)
-     VALUES (UPPER($1), $2, $3, UPPER($4), $5) RETURNING *`,
-    [rfc, razon_social, nombre_comercial, registro_patronal || null, codigo_postal || null]);
+    `INSERT INTO empresas (rfc, razon_social, nombre_comercial, registro_patronal, codigo_postal, prima_riesgo_trabajo)
+     VALUES (UPPER($1), $2, $3, UPPER($4), $5, COALESCE($6::numeric, 0.54355)) RETURNING *`,
+    [rfc, razon_social, nombre_comercial, registro_patronal || null, codigo_postal || null, prima_riesgo_trabajo || null]);
   return rows[0];
 }
 
 // Datos fiscales del patrón que pide el CFDI de nómina
-export async function datosFiscalesEmpresa(id, { registro_patronal, codigo_postal, regimen_fiscal }) {
+export async function datosFiscalesEmpresa(id, { registro_patronal, codigo_postal, regimen_fiscal, prima_riesgo_trabajo }) {
   const { rows } = await pool.query(`
     UPDATE empresas SET registro_patronal = COALESCE(UPPER(NULLIF($2, '')), registro_patronal),
-           codigo_postal = COALESCE(NULLIF($3, ''), codigo_postal), regimen_fiscal = COALESCE(NULLIF($4, ''), regimen_fiscal)
-    WHERE id_empresa = $1 RETURNING *`, [id, registro_patronal ?? '', codigo_postal ?? '', regimen_fiscal ?? '']);
+           codigo_postal = COALESCE(NULLIF($3, ''), codigo_postal), regimen_fiscal = COALESCE(NULLIF($4, ''), regimen_fiscal),
+           prima_riesgo_trabajo = COALESCE($5::numeric, prima_riesgo_trabajo)
+    WHERE id_empresa = $1 RETURNING *`, [id, registro_patronal ?? '', codigo_postal ?? '', regimen_fiscal ?? '', prima_riesgo_trabajo ?? null]);
   return rows[0];
 }
 

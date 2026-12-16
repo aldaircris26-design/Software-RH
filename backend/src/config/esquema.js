@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { pool } from './db.js';
-import { cargarDemo, cargarDemoFiscal, cargarDemoFotos, cargarDemoPermisos, cargarDemoPortal, cargarDemoRH } from './demo.js';
+import { cargarDemo, cargarDemoFiscal, cargarDemoFotos, cargarDemoInfonavit, cargarDemoPermisos, cargarDemoPortal, cargarDemoRH } from './demo.js';
 
 const SQL_ESQUEMA = new URL('../../../database/schema.sql', import.meta.url);
 /*
@@ -79,6 +79,12 @@ export async function asegurarEsquema() {
       const portal = await client.query(
         "INSERT INTO migraciones_app (nombre) VALUES ('demo-valle-verde-portal-v1') ON CONFLICT DO NOTHING");
       if (portal.rowCount && await cargarDemoPortal(client)) console.log('🧪 Horarios, avisos y datos de contacto de la demostración agregados');
+      const infonavit = await client.query(
+        "INSERT INTO migraciones_app (nombre) VALUES ('demo-valle-verde-infonavit-v1') ON CONFLICT DO NOTHING");
+      if (infonavit.rowCount) {
+        const n = await cargarDemoInfonavit(client);
+        if (n) console.log(`🧪 Créditos INFONAVIT de ejemplo y cuotas patronales calculadas en ${n} nóminas`);
+      }
       // Ana es la cuenta de empleada para enseñar el portal: se deja activa
       const ana = await client.query(
         "INSERT INTO migraciones_app (nombre) VALUES ('demo-valle-verde-ana-activa-v2') ON CONFLICT DO NOTHING");

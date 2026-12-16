@@ -1,4 +1,4 @@
-import { ArrowLeft, Banknote, Check, CircleAlert, FileBadge, FileDown, FileText, Pencil, Star, UserCheck, UserMinus } from 'lucide-react';
+import { ArrowLeft, Banknote, Check, CircleAlert, FileBadge, FileDown, FileText, House, Pencil, Star, UserCheck, UserMinus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useParams, useLocation } from 'react-router-dom';
 import { api } from '../services/api.js';
@@ -173,6 +173,8 @@ export default function EmpleadoFicha() {
         </section>
       </div>
 
+      {(esStaff || esPropio) && <CreditoInfonavit idEmpleado={e.id_empleado} editable={esStaff} esPropio={esPropio} />}
+
       {(esStaff || esPropio) && <Expediente idEmpleado={e.id_empleado} puedeMarcar={administra} puedeSubir={esPropio || administra} esPropio={esPropio} />}
 
       {(e.expedientes_digitales?.length > 0 || e.evaluaciones_desempeno?.length > 0) && (
@@ -300,6 +302,96 @@ function Contacto({ e, editable, onGuardado }) {
               </label>
             ))}
           </div>
+        </Modal>
+      )}
+    </section>
+  );
+}
+
+// Crédito INFONAVIT: RH o el contador lo capturan con el aviso de retención; el trabajador ve cuánto se le descuenta
+const TIPOS_CREDITO = {
+  PORCENTAJE: ['Porcentaje del salario', '% del SBC', 'Ej. 20'],
+  CUOTA_FIJA: ['Cuota fija mensual', 'pesos al mes', 'Ej. 1500'],
+  VSM: ['Veces salario mínimo (VSM)', 'factor mensual × UMI', 'Ej. 22.5'],
+};
+function CreditoInfonavit({ idEmpleado, editable, esPropio }) {
+  const aviso = useAviso();
+  const confirmar = useConfirmar();
+  const [d, setD] = useState(null);
+  const [error, setError] = useState(null);
+  const [form, setForm] = useState(null);
+  const [guardando, setGuardando] = useState(false);
+  const cargar = () => api.creditoInfonavit(idEmpleado).then(setD).catch(setError);
+  useEffect(() => { cargar(); }, [idEmpleado]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (error) return <ErrorCarga error={error} reintentar={() => { setError(null); cargar(); }} />;
+  if (!d) return <section className="card"><Cargando filas={2} /></section>;
+  const c = d.activo;
+  const valorTexto = (x) => (x.tipo_descuento === 'PORCENTAJE' ? `${Number(x.valor)} % del salario base de cotización`
+    : x.tipo_descuento === 'CUOTA_FIJA' ? `${dinero(x.valor)} al mes` : `${Number(x.valor)} VSM al mes`);
+
+  function abrir() {
+    setForm(c ? { numero_credito: c.numero_credito, tipo_descuento: c.tipo_descuento, valor: String(Number(c.valor)), fecha_inicio: hoyISO() }
+      : { numero_credito: '', tipo_descuento: 'PORCENTAJE', valor: '', fecha_inicio: hoyISO() });
+  }
+  async function guardar(ev) {
+    ev.preventDefault();
+    setGuardando(true);
+    try { await api.guardarCreditoInfonavit(idEmpleado, form); aviso('Crédito guardado: se descontará desde la siguiente nómina que se calcule'); setForm(null); cargar(); } catch (err) { aviso(err.message, 'error'); } finally { setGuardando(false); }
+  }
+  async function suspender() {
+    const ok = await confirmar({ titulo: 'Suspender descuento INFONAVIT', accion: 'Suspender', peligro: true,
+      texto: 'Hazlo solo con el aviso de suspensión del INFONAVIT o cuando el crédito esté liquidado. Desde hoy ya no se descontará en las nóminas que se calculen.' });
+    if (!ok) return;
+    try { await api.suspenderCreditoInfonavit(idEmpleado, hoyISO()); aviso('Descuento suspendido'); cargar(); } catch (err) { aviso(err.message, 'error'); }
+  }
+
+  return (
+    <section className="card">
+      <div className="card-head">
+        <h2><House aria-hidden="true" className="icono-titulo" /> Crédito INFONAVIT</h2>
+        {editable && (
+          <div className="head-actions">
+            {c && <button className="btn small ghost" onClick={suspender}>Suspender</button>}
+            <button className="btn small" onClick={abrir}><Pencil /> {c ? 'Cambiar descuento' : 'Registrar crédito'}</button>
+          </div>
+        )}
+      </div>
+      {c ? (
+        <div className="datos">
+          <Dato label="Número de crédito" mono>{c.numero_credito}</Dato>
+          <Dato label="Descuento">{valorTexto(c)}</Dato>
+          <Dato label="Se descuenta desde">{fecha(c.fecha_inicio)}</Dato>
+          <Dato label="Último descuento en nómina">{d.ultimo_descuento ? `${dinero(d.ultimo_descuento.monto)} · ${d.ultimo_descuento.periodo_nombre}` : 'Aún no se descuenta'}</Dato>
+        </div>
+      ) : (
+        <p className="muted">{esPropio ? 'No tienes un crédito INFONAVIT registrado. ' : 'Sin crédito INFONAVIT. '}
+          La empresa aporta el 5 % de {esPropio ? 'tu' : 'su'} salario a {esPropio ? 'tu' : 'su'} cuenta de vivienda cada bimestre{esPropio ? '; puedes consultar tu saldo en Mi Cuenta Infonavit.' : '.'}</p>
+      )}
+      {d.historial.length > 0 && (
+        <p className="muted nota">Avisos anteriores: {d.historial.map((h) => `${valorTexto(h)} (hasta ${fecha(h.fecha_fin)})`).join(' · ')}</p>
+      )}
+      {form && (
+        <Modal titulo={c ? 'Cambiar descuento INFONAVIT' : 'Registrar crédito INFONAVIT'} onCerrar={() => setForm(null)}
+          pie={<><button className="btn" onClick={() => setForm(null)}>Cancelar</button><button className="btn primary" form="form-infonavit" disabled={guardando}>{guardando && <Girando />} Guardar</button></>}>
+          <form id="form-infonavit" className="form-grid" onSubmit={guardar}>
+            <label className="field"><span>Número de crédito</span>
+              <input value={form.numero_credito} maxLength={10} inputMode="numeric" required placeholder="10 dígitos"
+                onChange={(ev) => setForm({ ...form, numero_credito: ev.target.value.replace(/\D/g, '') })} />
+            </label>
+            <label className="field"><span>Tipo de descuento (viene en el aviso de retención)</span>
+              <select value={form.tipo_descuento} onChange={(ev) => setForm({ ...form, tipo_descuento: ev.target.value })}>
+                {Object.entries(TIPOS_CREDITO).map(([k, [t]]) => <option key={k} value={k}>{t}</option>)}
+              </select>
+            </label>
+            <label className="field"><span>Valor ({TIPOS_CREDITO[form.tipo_descuento][1]})</span>
+              <input type="number" step="0.0001" min="0.0001" required value={form.valor} placeholder={TIPOS_CREDITO[form.tipo_descuento][2]}
+                onChange={(ev) => setForm({ ...form, valor: ev.target.value })} />
+            </label>
+            <label className="field"><span>Descontar desde</span>
+              <input type="date" required value={form.fecha_inicio} onChange={(ev) => setForm({ ...form, fecha_inicio: ev.target.value })} />
+            </label>
+          </form>
+          {c && <p className="muted nota">El aviso anterior deja de aplicarse un día antes de esta fecha.</p>}
         </Modal>
       )}
     </section>
