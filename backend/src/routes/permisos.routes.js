@@ -2,7 +2,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import * as s from '../services/permisos.service.js';
 import { empresaDeEmpleado } from '../services/asistencias.service.js';
-import { alcance, exigirEmpresa, permitir, STAFF } from '../middlewares/auth.js';
+import { alcance, exigirEmpresa, permitir } from '../middlewares/auth.js';
 import { h, errorHttp } from '../utils.js';
 
 const router = Router();
@@ -13,8 +13,8 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 *
   fileFilter: (req, file, cb) => (MIMES.includes(file.mimetype) ? cb(null, true)
     : cb(Object.assign(new Error('El justificante debe ser PDF o imagen (JPG, PNG, WEBP)'), { status: 400 }))) });
 const hoy = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
-// Empleado y almacén solo ven y piden lo suyo; RH/administración ve lo de sus empresas
-const soloPropio = (req) => !STAFF.includes(req.user.rol);
+// La bandeja completa (ver, registrar y resolver) es de Dirección; los demás solo ven y piden lo suyo
+const soloPropio = (req) => req.user.rol !== 'SUPER_ADMIN';
 
 router.use((req, res, next) => {
   if (soloPropio(req) && !req.user.id_empleado) {
@@ -85,7 +85,7 @@ router.get('/:id/evidencia', h(async (req, res) => {
   res.send(ev.contenido);
 }));
 
-router.patch('/:id', permitir(...STAFF), h(async (req, res) => {
+router.patch('/:id', permitir('SUPER_ADMIN'), h(async (req, res) => {
   const { estado_aprobacion, goce } = req.body;
   const comentario = String(req.body.comentario ?? '').trim().slice(0, 300);
   if (!['APROBADO', 'RECHAZADO'].includes(estado_aprobacion)) throw errorHttp(400, 'Estado inválido');

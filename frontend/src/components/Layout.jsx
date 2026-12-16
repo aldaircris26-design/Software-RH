@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
-  LayoutDashboard, Users, CalendarCheck, CalendarClock, Banknote, Sparkles, FolderTree,
-  ShieldCheck, DatabaseBackup, LogOut, IdCard, X, Info, ShieldAlert, Boxes, ClipboardCheck, SearchCheck, Palmtree, HeartHandshake, Calculator, FileSpreadsheet,
+  LayoutDashboard, Users, CalendarCheck, CalendarClock, Banknote, Sparkles, FolderTree, ShieldCheck, DatabaseBackup, LogOut,
+  IdCard, X, Info, ShieldAlert, Boxes, ClipboardCheck, SearchCheck, Palmtree, HeartHandshake, Calculator, FileSpreadsheet,
+  BellRing, Wallet, Package, Settings2, ChevronDown, Menu,
 } from 'lucide-react';
 import { useAuth, ROLES } from '../context/AuthContext.jsx';
 import { api } from '../services/api.js';
@@ -14,33 +15,34 @@ import { IsotipoNexora } from './MarcaNexora.jsx';
 const STAFF = ['SUPER_ADMIN', 'CONTADOR', 'ADMIN_EMPRESA'];
 const INVENTARIO = ['SUPER_ADMIN', 'ADMIN_EMPRESA', 'ALMACEN'];
 const DIRECCION = ['SUPER_ADMIN', 'ADMIN_EMPRESA'];
+const PERMISOS = ['SUPER_ADMIN', 'EMPLEADO', 'ALMACEN']; // la bandeja la decide el dueño; cada empleado ve las suyas
 
-// Grupos del riel; entre grupo y grupo va una línea divisoria
-const GRUPOS = [
-  [
-    { to: '/panel', label: 'Panel', icono: LayoutDashboard, roles: STAFF },
+// Secciones del menú: se despliegan al tocarlas y muestran sus apartados
+const SECCIONES = [
+  { id: 'rh', label: 'Recursos humanos', icono: HeartHandshake, items: [
     { to: '/empleados', label: 'Empleados', icono: Users, roles: STAFF },
     { to: '/asistencias', label: 'Asistencias', icono: CalendarCheck, roles: STAFF },
-    { to: '/permisos', label: 'Permisos', icono: CalendarClock, roles: STAFF },
-    { to: '/rh', label: 'RH', titulo: 'Recursos humanos', icono: HeartHandshake, roles: STAFF },
-  ],
-  [
-    { to: '/nominas', label: 'Nóminas', icono: Banknote, roles: STAFF },
-    { to: '/costos', label: 'Costos', titulo: 'Costos por sucursal', icono: Calculator, roles: STAFF },
-    { to: '/alertas', label: 'Alertas', titulo: 'Alertas de auditoría', icono: Sparkles, roles: STAFF, contador: true },
-  ],
-  [
-    { to: '/inventario', label: 'Inventario', titulo: 'Existencias y movimientos', icono: Boxes, roles: INVENTARIO },
-    { to: '/inventario/conteos', label: 'Conteos', titulo: 'Conteos por turno', icono: ClipboardCheck, roles: INVENTARIO },
+    { to: '/permisos', label: 'Permisos', titulo: 'Permisos e incapacidades', icono: CalendarClock, roles: ['SUPER_ADMIN'] },
+    { to: '/rh', label: 'Pendientes y avisos', titulo: 'Recursos humanos', icono: BellRing, roles: STAFF },
+  ] },
+  { id: 'nomina', label: 'Nómina', icono: Banknote, items: [
+    { to: '/nominas', label: 'Nóminas', icono: Wallet, roles: STAFF },
+    { to: '/costos', label: 'Costos por sucursal', icono: Calculator, roles: STAFF },
+    { to: '/alertas', label: 'Alertas de auditoría', icono: Sparkles, roles: STAFF, contador: true },
+  ] },
+  { id: 'inventario', label: 'Inventario', icono: Boxes, items: [
+    { to: '/inventario', label: 'Existencias', titulo: 'Existencias y movimientos', icono: Package, roles: INVENTARIO },
+    { to: '/inventario/conteos', label: 'Conteos por turno', icono: ClipboardCheck, roles: INVENTARIO },
     { to: '/inventario/faltantes', label: 'Faltantes', titulo: 'Faltantes y responsables', icono: SearchCheck, roles: DIRECCION },
-  ],
-  [
+  ] },
+  { id: 'admin', label: 'Administración', icono: Settings2, items: [
     { to: '/catalogos', label: 'Catálogos', icono: FolderTree, roles: STAFF },
-    { to: '/importar', label: 'Importar', titulo: 'Carga desde Excel', icono: FileSpreadsheet, roles: ['SUPER_ADMIN', 'ADMIN_EMPRESA'] },
+    { to: '/importar', label: 'Importar de Excel', titulo: 'Carga desde Excel', icono: FileSpreadsheet, roles: DIRECCION },
     { to: '/usuarios', label: 'Usuarios', titulo: 'Usuarios y sesiones', icono: ShieldCheck, roles: ['SUPER_ADMIN'] },
     { to: '/respaldos', label: 'Respaldos', icono: DatabaseBackup, roles: ['SUPER_ADMIN'] },
-  ],
+  ] },
 ];
+const coincide = (pathname, to) => pathname === to || pathname.startsWith(`${to}/`);
 
 const iniciales = (nombre = '') => nombre.split(' ').slice(0, 2).map((p) => p[0]).join('').toUpperCase();
 const hoy = () => new Date().toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
@@ -74,44 +76,74 @@ export default function Layout() {
     return () => obs.disconnect();
   }, []);
 
-  // Portal personal para quien tiene un empleado ligado (empleado, almacén, RH…)
-  const portal = usuario.id_empleado ? [{ to: '/mi-portal', label: 'Mi portal', titulo: 'Mi portal', icono: Palmtree }] : [];
-  const grupos = esEmpleado
-    ? [[
-        ...portal,
-        { to: `/empleados/${usuario.id_empleado}`, label: 'Mi ficha', icono: IdCard },
-        { to: '/permisos', label: 'Permisos', titulo: 'Mis permisos', icono: CalendarClock },
-      ]]
-    : [...(portal.length ? [portal] : []),
-      ...GRUPOS.map((g) => g.filter((i) => puede(...i.roles))).filter((g) => g.length)];
+  // Accesos sueltos arriba; el resto en secciones desplegables
+  const sueltos = [
+    ...(usuario.id_empleado ? [{ to: '/mi-portal', label: 'Mi portal', icono: Palmtree }] : []),
+    ...(esEmpleado ? [{ to: `/empleados/${usuario.id_empleado}`, label: 'Mi ficha', icono: IdCard }] : []),
+    ...(puede('SUPER_ADMIN') ? [] : PERMISOS.includes(usuario.rol) ? [{ to: '/permisos', label: 'Mis permisos', icono: CalendarClock }] : []),
+    ...(puede(...STAFF) ? [{ to: '/panel', label: 'Panel', icono: LayoutDashboard }] : []),
+  ];
+  const secciones = esEmpleado ? [] : SECCIONES
+    .map((sec) => ({ ...sec, items: sec.items.filter((i) => puede(...i.roles)) }))
+    .filter((sec) => sec.items.length);
+  const todos = [...sueltos, ...secciones.flatMap((sec) => sec.items)];
 
-  // Título de la sección actual para la barra superior
-  // (la ruta más larga que coincide: /inventario/conteos/5 es "Conteos", no "Inventario")
-  const actual = grupos.flat()
-    .filter((i) => pathname === i.to || pathname.startsWith(`${i.to}/`))
-    .sort((a, b) => b.to.length - a.to.length)[0]
+  // Secciones abiertas: la del apartado actual siempre se abre; el resto se recuerda en este navegador
+  const [abiertas, setAbiertas] = useState(() => {
+    try { return new Set(JSON.parse(localStorage.getItem('nexora_menu') ?? '[]')); } catch { return new Set(); }
+  });
+  const [menuMovil, setMenuMovil] = useState(false);
+  const seccionActual = secciones.find((sec) => sec.items.some((i) => coincide(pathname, i.to)))?.id;
+  useEffect(() => {
+    setMenuMovil(false);
+    if (seccionActual && !abiertas.has(seccionActual)) setAbiertas((a) => new Set([...a, seccionActual]));
+  }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { try { localStorage.setItem('nexora_menu', JSON.stringify([...abiertas])); } catch { /* sin almacenamiento */ } }, [abiertas]);
+  const alternar = (id) => setAbiertas((a) => { const n = new Set(a); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+
+  // Título de la sección actual para la barra superior (la ruta más larga que coincide)
+  const actual = todos.filter((i) => coincide(pathname, i.to)).sort((x, y) => y.to.length - x.to.length)[0]
     ?? (pathname === '/perfil' ? { label: 'Mi perfil' } : null);
+  const enlace = ({ to, label, titulo, icono: Icono, contador }) => (
+    <NavLink key={to} to={to} end={to === '/empleados' || to === '/inventario'} className="menu-item" title={titulo ?? label}>
+      <Icono aria-hidden="true" />
+      <span>{label}</span>
+      {contador && pendientes > 0 && <span className="contador" aria-label={`${pendientes} sin revisar`}>{pendientes}</span>}
+    </NavLink>
+  );
   const numEmpresas = empresas?.length || null;
 
   return (
     <div className="shell">
-      <nav className="rail" aria-label="Menú principal">
-        <Link to="/" className="rail-marca" aria-label="Nexora Systems RH, inicio"><IsotipoNexora size={38} /></Link>
-        {grupos.map((g, n) => (
-          <div key={n} style={{ display: 'contents' }}>
-            {n > 0 && <span className="rail-sep" aria-hidden="true" />}
-            {g.map(({ to, label, titulo, icono: Icono, contador }) => (
-              <NavLink key={to} to={to} end={to === '/empleados' || to === '/inventario'} className="rail-link" title={titulo ?? label}>
+      <nav className={`menu-lateral ${esEmpleado ? 'plano' : ''} ${menuMovil ? 'abierto' : ''}`} aria-label="Menú principal">
+        <Link to="/" className="menu-marca" aria-label="Nexora Systems RH, inicio">
+          <IsotipoNexora size={36} />
+          <span><strong>Nexora</strong><small>Systems RH</small></span>
+        </Link>
+        <div className="menu-sueltos">{sueltos.map(enlace)}</div>
+        {secciones.map((sec) => {
+          const abierta = abiertas.has(sec.id);
+          const Icono = sec.icono;
+          const avisoSec = sec.items.some((i) => i.contador) && pendientes > 0;
+          return (
+            <div key={sec.id} className={`menu-seccion ${abierta ? 'abierta' : ''} ${seccionActual === sec.id ? 'actual' : ''}`}>
+              <button type="button" className="menu-cabeza" onClick={() => alternar(sec.id)} aria-expanded={abierta} aria-controls={`menu-${sec.id}`}>
                 <Icono aria-hidden="true" />
-                {label}
-                {contador && pendientes > 0 && <span className="contador" aria-label={`${pendientes} sin revisar`}>{pendientes}</span>}
-              </NavLink>
-            ))}
-          </div>
-        ))}
+                <span>{sec.label}</span>
+                {!abierta && avisoSec && <span className="punto" aria-label="Hay alertas sin revisar" />}
+                <ChevronDown className="flecha" aria-hidden="true" />
+              </button>
+              <div className="menu-hijos" id={`menu-${sec.id}`} hidden={!abierta}>{sec.items.map(enlace)}</div>
+            </div>
+          );
+        })}
       </nav>
+      {menuMovil && <button className="menu-velo" aria-label="Cerrar menú" onClick={() => setMenuMovil(false)} />}
 
       <header className="topbar">
+        {!esEmpleado && (
+          <button className="icon-btn boton-menu" onClick={() => setMenuMovil(true)} aria-label="Abrir menú" aria-expanded={menuMovil}><Menu /></button>
+        )}
         <div className="ruta">
           <span className="prompt" aria-hidden="true">~/</span>
           <span className="muted ruta-raiz">Nexora Systems RH</span>

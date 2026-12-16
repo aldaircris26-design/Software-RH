@@ -79,6 +79,7 @@ function CambiosDatos() {
 }
 
 function Pendientes() {
+  const { usuario } = useAuth();
   const { datos: a, error, recargar } = useCarga(() => api.rhAvisos(), []);
   if (error) return <ErrorCarga error={error} reintentar={recargar} />;
   if (!a) return <section className="card"><Cargando /></section>;
@@ -93,7 +94,7 @@ function Pendientes() {
         <div className={`stat ${a.documentos.length ? 'warn' : ''}`}>
           <span>Expedientes incompletos</span><strong>{a.documentos.length}</strong><small>falta algún documento</small>
         </div>
-        <div className="stat"><span>Permisos sin responder</span><strong>{a.permisos_pendientes}</strong><small><Link className="muted-link" to="/permisos">Revisar</Link></small></div>
+        <div className="stat"><span>Permisos sin responder</span><strong>{a.permisos_pendientes}</strong><small>{usuario.rol === 'SUPER_ADMIN' ? <Link className="muted-link" to="/permisos">Revisar</Link> : 'los decide Dirección'}</small></div>
         <div className="stat"><span>Préstamos activos</span><strong>{a.prestamos.n}</strong><small>saldo {dinero(a.prestamos.saldo)}</small></div>
       </div>
 

@@ -9,12 +9,11 @@ import { Cargando, ErrorCarga, Girando } from '../components/UI.jsx';
 import { dinero, fecha } from '../utils.js';
 import { GraficaCosto, GraficaAsistencias, GraficaAlertas, colorEmpresa } from '../components/Graficas.jsx';
 
-const Metrica = ({ label, valor, tono, to }) => (
-  <Link to={to} className={`metric ${valor > 0 && tono ? tono : ''}`}>
-    <strong>{valor}</strong>
-    <span>{label}</span>
-  </Link>
-);
+const Metrica = ({ label, valor, tono, to }) => {
+  const contenido = <><strong>{valor}</strong><span>{label}</span></>;
+  const clase = `metric ${valor > 0 && tono ? tono : ''}`;
+  return to ? <Link to={to} className={clase}>{contenido}</Link> : <div className={clase}>{contenido}</div>;
+};
 
 // Estado de la IA; el dueño del despacho puede probar la conexión
 function TarjetaIA({ configurada }) {
@@ -59,6 +58,7 @@ function TarjetaIA({ configurada }) {
 
 export default function Panel() {
   const { usuario, empresas } = useAuth();
+  const puedeVerPermisos = usuario.rol === 'SUPER_ADMIN';
   const [idEmpresa, setIdEmpresa] = useState('');
   const { datos, error, recargar } = useCarga(() => api.panel());
   const graficas = useCarga(() => api.graficas({ id_empresa: idEmpresa }), [idEmpresa]);
@@ -143,7 +143,7 @@ export default function Panel() {
                 <div className="metrics">
                   <Metrica label="Empleados" valor={e.empleados_activos} to="/empleados" />
                   <Metrica label="Alertas" valor={e.alertas_pendientes} tono="danger" to="/alertas" />
-                  <Metrica label="Permisos" valor={e.permisos_pendientes} tono="warn" to="/permisos" />
+                  <Metrica label="Permisos" valor={e.permisos_pendientes} tono="warn" to={puedeVerPermisos ? '/permisos' : undefined} />
                   <Metrica label="Faltas y retardos, 30 días" valor={e.incidencias_30d} tono="warn" to="/asistencias" />
                   <Metrica label="Contratos vencidos" valor={e.contratos_vencidos} tono="danger" to="/empleados" />
                 </div>

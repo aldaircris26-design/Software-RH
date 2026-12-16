@@ -314,7 +314,7 @@ export default function MiPortal() {
               {misSolicitudes.map((s) => <TarjetaSolicitud key={s.id_solicitud} p={s} puedeCancelar onCancelada={() => { solicitudes.recargar(); saldo.recargar(); }} />)}
             </div>
           )}
-          <Link className="muted-link" to="/permisos" style={{ display: 'inline-block', marginTop: 12 }}>Ver todas</Link>
+          {['EMPLEADO', 'ALMACEN', 'SUPER_ADMIN'].includes(usuario.rol) && <Link className="muted-link" to="/permisos" style={{ display: 'inline-block', marginTop: 12 }}>Ver todas</Link>}
         </section>
       </div>
 

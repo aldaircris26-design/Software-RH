@@ -10,7 +10,7 @@ import { nombreCompleto } from '../utils.js';
 
 export default function Permisos() {
   const { usuario, puede } = useAuth();
-  const esStaff = puede('SUPER_ADMIN', 'CONTADOR', 'ADMIN_EMPRESA');
+  const esStaff = puede('SUPER_ADMIN'); // bandeja completa: solo Dirección
   const [estado, setEstado] = useState(esStaff ? 'PENDIENTE' : '');
   const { datos: solicitudes, error, recargar } = useCarga(() => api.permisos({ estado }), [estado]);
 

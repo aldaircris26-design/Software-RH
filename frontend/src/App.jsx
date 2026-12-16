@@ -61,7 +61,7 @@ export default function App() {
         <Route path="/empleados/:id" element={<EmpleadoFicha />} />
         <Route path="/catalogos" element={<Solo roles={STAFF}><Catalogos /></Solo>} />
         <Route path="/asistencias" element={<Solo roles={STAFF}><Asistencias /></Solo>} />
-        <Route path="/permisos" element={<Permisos />} />
+        <Route path="/permisos" element={<Solo roles={['SUPER_ADMIN', 'EMPLEADO', 'ALMACEN']}><Permisos /></Solo>} />
         <Route path="/importar" element={<Solo roles={['SUPER_ADMIN', 'ADMIN_EMPRESA']}><Importar /></Solo>} />
         <Route path="/costos" element={<Solo roles={STAFF}><Costos /></Solo>} />
         <Route path="/rh" element={<Solo roles={STAFF}><RecursosHumanos /></Solo>} />
