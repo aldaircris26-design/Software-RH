@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { BellRing, Cake, CalendarDays, Gift, HandCoins, Plus, Settings2, Users } from 'lucide-react';
+import { Archive, BellRing, Cake, CalendarDays, CheckCheck, Gift, HandCoins, Megaphone, Plus, Settings2, UserPen, Users } from 'lucide-react';
 import { api } from '../services/api.js';
 import { useCarga } from '../hooks.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -13,6 +13,7 @@ const PESTANAS = [
   { id: 'calendario', label: 'Calendario de pagos', icono: CalendarDays },
   { id: 'aguinaldo', label: 'Aguinaldo', icono: Gift },
   { id: 'prestamos', label: 'Préstamos', icono: HandCoins },
+  { id: 'avisos', label: 'Avisos y reglamento', icono: Megaphone },
   { id: 'indicadores', label: 'Indicadores', icono: Users },
 ];
 const PERIODOS = { SEMANAL: 'Semanal', CATORCENAL: 'Catorcenal', QUINCENAL: 'Quincenal' };
@@ -46,12 +47,37 @@ export default function RecursosHumanos() {
       {tab === 'calendario' && <Calendario />}
       {tab === 'aguinaldo' && <Aguinaldo />}
       {tab === 'prestamos' && <Prestamos />}
+      {tab === 'avisos' && <AvisosEmpresa />}
       {tab === 'indicadores' && <Indicadores />}
     </>
   );
 }
 
 /* ---------- Pendientes ---------- */
+function CambiosDatos() {
+  const aviso = useAviso();
+  const { datos, recargar } = useCarga(() => api.cambiosDatos(), []);
+  if (!datos?.length) return null;
+  return (
+    <section className="card">
+      <h2><UserPen size={17} style={{ verticalAlign: -3, marginRight: 6 }} />Datos actualizados por empleados</h2>
+      <ul className="lista-avisos">
+        {datos.map((c) => (
+          <li key={c.id_cambio}>
+            <Link to={`/empleados/${c.id_empleado}`}>{c.nombre}</Link>
+            <span className="muted">
+              {Object.entries(c.cambios).map(([campo, v]) => `${campo}: ${v.antes ?? '—'} → ${v.despues ?? '—'}`).join(' · ')} · {fecha(c.creado_en)}
+            </span>
+            <button className="btn small" onClick={async () => {
+              try { await api.revisarCambio(c.id_cambio); aviso('Marcado como revisado'); recargar(); } catch (e) { aviso(e.message, 'error'); }
+            }}><CheckCheck /> Enterado</button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function Pendientes() {
   const { datos: a, error, recargar } = useCarga(() => api.rhAvisos(), []);
   if (error) return <ErrorCarga error={error} reintentar={recargar} />;
@@ -70,6 +96,8 @@ function Pendientes() {
         <div className="stat"><span>Permisos sin responder</span><strong>{a.permisos_pendientes}</strong><small><Link className="muted-link" to="/permisos">Revisar</Link></small></div>
         <div className="stat"><span>Préstamos activos</span><strong>{a.prestamos.n}</strong><small>saldo {dinero(a.prestamos.saldo)}</small></div>
       </div>
+
+      <CambiosDatos />
 
       {a.aguinaldo && a.aguinaldo.empresas_sin_nomina > 0 && (
         <div className="alert-box">
@@ -445,5 +473,100 @@ function Indicadores() {
         </section>
       </div>
     </>
+  );
+}
+
+/* ---------- Avisos, políticas y reglamento ---------- */
+const TIPO_AVISO = { COMUNICADO: 'Aviso', POLITICA: 'Política', REGLAMENTO: 'Reglamento' };
+
+function AvisosEmpresa() {
+  const aviso = useAviso();
+  const confirmar = useConfirmar();
+  const { usuario, empresas } = useAuth();
+  const puedeEditar = usuario.rol !== 'CONTADOR';
+  const { datos, error, recargar } = useCarga(() => api.comunicados(), []);
+  const [nuevo, setNuevo] = useState(false);
+  const [lecturas, setLecturas] = useState(null);
+  if (error) return <ErrorCarga error={error} reintentar={recargar} />;
+  if (!datos) return <section className="card"><Cargando /></section>;
+
+  async function archivar(c) {
+    if (!(await confirmar({ titulo: 'Archivar aviso', accion: 'Archivar', texto: `"${c.titulo}" dejará de mostrarse a los empleados. Los acuses de lectura se conservan.` }))) return;
+    try { await api.archivarComunicado(c.id_comunicado); aviso('Aviso archivado'); recargar(); } catch (e) { aviso(e.message, 'error'); }
+  }
+  async function verLecturas(c) {
+    try { setLecturas({ c, lista: await api.enteradosComunicado(c.id_comunicado) }); } catch (e) { aviso(e.message, 'error'); }
+  }
+
+  return (
+    <>
+      <section className="card">
+        <div className="card-head">
+          <div>
+            <h2>Avisos, políticas y reglamento</h2>
+            <p className="sub">Los empleados los ven en su portal y confirman con "Enterado". El acuse queda registrado con fecha y hora, como respaldo ante la STPS.</p>
+          </div>
+          {puedeEditar && <button className="btn small primary" onClick={() => setNuevo(true)}><Plus /> Publicar aviso</button>}
+        </div>
+        {!datos.length ? <Vacio icono={Megaphone} titulo="Sin avisos publicados">Publica el reglamento interior o un comunicado para que el personal lo lea.</Vacio> : (
+          <ul className="lista-avisos">
+            {datos.map((c) => (
+              <li key={c.id_comunicado}>
+                <strong>{c.titulo}</strong>
+                <span className="muted">{TIPO_AVISO[c.tipo]} · {c.empresa ?? 'Todas las empresas'} · {fecha(c.publicado_en)}{c.requiere_enterado ? ` · ${c.enterados} de ${c.destinatarios} enterados` : ''}</span>
+                <span className="acciones-fila">
+                  {c.requiere_enterado && <button className="btn small" onClick={() => verLecturas(c)}><CheckCheck /> Quién lo leyó</button>}
+                  {puedeEditar && <button className="btn small" onClick={() => archivar(c)}><Archive /> Archivar</button>}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      {nuevo && <NuevoAviso empresas={empresas} esDireccion={usuario.rol === 'SUPER_ADMIN'} onCerrar={() => setNuevo(false)} onGuardado={() => { setNuevo(false); recargar(); }} />}
+      {lecturas && (
+        <Modal titulo={`Lectura: ${lecturas.c.titulo}`} onCerrar={() => setLecturas(null)} pie={<button className="btn" onClick={() => setLecturas(null)}>Cerrar</button>}>
+          <ul className="lista-avisos">
+            {lecturas.lista.map((l) => (
+              <li key={l.id_empleado}>
+                <Link to={`/empleados/${l.id_empleado}`}>{l.nombre}</Link>
+                <span className="muted">{l.enterado_en ? `Enterado el ${fecha(l.enterado_en)}` : 'Sin leer'}</span>
+                <Badge tono={l.enterado_en ? 'ok' : 'warn'}>{l.enterado_en ? 'Enterado' : 'Pendiente'}</Badge>
+              </li>
+            ))}
+          </ul>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+function NuevoAviso({ empresas, esDireccion, onCerrar, onGuardado }) {
+  const aviso = useAviso();
+  const [f, setF] = useState({ tipo: 'COMUNICADO', id_empresa: esDireccion ? '' : String(empresas[0]?.id_empresa ?? ''), titulo: '', cuerpo: '', requiere_enterado: true });
+  const [guardando, setGuardando] = useState(false);
+  const cambiar = (k) => (e) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
+  async function guardar() {
+    setGuardando(true);
+    try { await api.publicarComunicado({ ...f, id_empresa: f.id_empresa ? Number(f.id_empresa) : null }); aviso('Aviso publicado'); onGuardado(); } catch (e) { aviso(e.message, 'error'); setGuardando(false); }
+  }
+  return (
+    <Modal titulo="Publicar aviso" onCerrar={onCerrar} ancho
+      pie={<><button className="btn" onClick={onCerrar}>Cancelar</button><button className="btn primary" disabled={guardando || f.titulo.trim().length < 3 || f.cuerpo.trim().length < 10} onClick={guardar}>{guardando && <Girando />} Publicar</button></>}>
+      <div className="form-grid">
+        <label className="field"><span>Tipo</span>
+          <select value={f.tipo} onChange={cambiar('tipo')}>{Object.entries(TIPO_AVISO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+        </label>
+        <label className="field"><span>Para</span>
+          <select value={f.id_empresa} onChange={cambiar('id_empresa')}>
+            {esDireccion && <option value="">Todas las empresas</option>}
+            {empresas.map((e) => <option key={e.id_empresa} value={e.id_empresa}>{e.nombre_comercial}</option>)}
+          </select>
+        </label>
+      </div>
+      <label className="field" style={{ marginTop: 14 }}><span>Título</span><input value={f.titulo} maxLength={150} onChange={cambiar('titulo')} placeholder='Ej. "Cierre de inventario anual"' /></label>
+      <label className="field" style={{ marginTop: 14 }}><span>Texto</span><textarea rows={8} value={f.cuerpo} onChange={cambiar('cuerpo')} /></label>
+      <label className="mini-check" style={{ marginTop: 12 }}><input type="checkbox" checked={f.requiere_enterado} onChange={cambiar('requiere_enterado')} /> Pedir que cada empleado confirme "Enterado"</label>
+    </Modal>
   );
 }

@@ -1,9 +1,9 @@
 import { useRef, useState } from 'react';
-import { CalendarCheck, Check, Paperclip, Send, X, Wallet, WalletMinimal } from 'lucide-react';
+import { Ban, CalendarCheck, Check, Paperclip, Send, X, Wallet, WalletMinimal } from 'lucide-react';
 import { api } from '../services/api.js';
 import { fecha, hoyISO } from '../utils.js';
 import Badge from './Badge.jsx';
-import { Girando, Modal, useAviso } from './UI.jsx';
+import { Girando, Modal, useAviso, useConfirmar } from './UI.jsx';
 
 // Lo que el empleado puede pedir; con o sin goce lo decide RH al aprobar un permiso
 export const TIPOS_PEDIR = { VACACIONES: 'Vacaciones', INCAPACIDAD: 'Incapacidad', PERMISO: 'Permiso personal / ausencia' };
@@ -108,7 +108,7 @@ export function FormSolicitud({ idEmpleado, saldo, onEnviada, encabezado, titulo
         <label className="field"><span>Motivo{f.tipo === 'PERMISO' ? ' *' : ''}</span>
           <input value={f.motivo} maxLength={200} onChange={set('motivo')} placeholder={AYUDA_MOTIVO[f.tipo]} required={f.tipo === 'PERMISO'} />
         </label>
-        <div className="field"><span>Justificante (opcional)</span>
+        <div className="field"><span>{f.tipo === 'INCAPACIDAD' ? 'Certificado de incapacidad IMSS (ST-7)' : 'Justificante (opcional)'}</span>
           <label className="btn archivo">
             <Paperclip /> {evidencia ? evidencia.name : 'Adjuntar PDF o foto'}
             <input ref={archivoRef} type="file" accept="application/pdf,image/jpeg,image/png,image/webp" hidden
@@ -118,6 +118,7 @@ export function FormSolicitud({ idEmpleado, saldo, onEnviada, encabezado, titulo
                 setEvidencia(a);
               }} />
           </label>
+          {f.tipo === 'INCAPACIDAD' && !evidencia && <small className="aviso-campo">Súbelo para que nómina pueda justificar la falta ante el IMSS.</small>}
           {evidencia && <button type="button" className="link-quitar" onClick={() => { setEvidencia(null); if (archivoRef.current) archivoRef.current.value = ''; }}>Quitar archivo</button>}
         </div>
       </div>
@@ -138,9 +139,16 @@ function notaResolucion(p) {
   return partes.length ? { tono: p.tipo === 'PERMISO_SIN_GOCE' ? 'warn' : 'ok', texto: partes.join(' · ') } : null;
 }
 
-export function TarjetaSolicitud({ p, verEmpleado, verEvaluacion, puedeResolver, onResolver }) {
+export function TarjetaSolicitud({ p, verEmpleado, verEvaluacion, puedeResolver, onResolver, puedeCancelar, onCancelada }) {
   const aviso = useAviso();
+  const confirmar = useConfirmar();
   const [abriendo, setAbriendo] = useState(false);
+  async function cancelar() {
+    const ok = await confirmar({ titulo: 'Cancelar solicitud', accion: 'Cancelar solicitud', peligro: true,
+      texto: `Se cancelará tu solicitud de ${(TIPOS[p.tipo] ?? p.tipo).toLowerCase()} del ${fecha(p.fecha_inicio)} al ${fecha(p.fecha_fin)}. RH ya no la verá como pendiente.` });
+    if (!ok) return;
+    try { await api.cancelarPermiso(p.id_solicitud); aviso('Solicitud cancelada'); onCancelada?.(); } catch (e) { aviso(e.message, 'error'); }
+  }
   const nota = notaResolucion(p);
   async function verJustificante() {
     setAbriendo(true);
@@ -177,6 +185,11 @@ export function TarjetaSolicitud({ p, verEmpleado, verEvaluacion, puedeResolver,
         <div className={`evaluacion ${NIVEL[p.evaluacion.nivel]}`}>
           <strong>{p.evaluacion.titulo}</strong>
           <ul>{p.evaluacion.motivos.map((m) => <li key={m}>{m}</li>)}</ul>
+        </div>
+      )}
+      {puedeCancelar && p.estado_aprobacion === 'PENDIENTE' && (
+        <div className="actions inline">
+          <button className="btn small" onClick={cancelar}><Ban /> Cancelar solicitud</button>
         </div>
       )}
       {puedeResolver && p.estado_aprobacion === 'PENDIENTE' && (

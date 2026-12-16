@@ -1,4 +1,4 @@
-import { ArrowLeft, Check, FileText, Star, UserMinus } from 'lucide-react';
+import { ArrowLeft, Banknote, Check, CircleAlert, FileBadge, FileDown, FileText, Pencil, Star, UserMinus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useParams, useLocation } from 'react-router-dom';
 import { api } from '../services/api.js';
@@ -28,8 +28,12 @@ export default function EmpleadoFicha() {
   const [error, setError] = useState('');
   const [baja, setBaja] = useState(false);
 
+  const [resumen, setResumen] = useState(null);
+  const propioId = Number(id) === usuario.id_empleado;
+
   const cargar = () => api.empleado(id).then(setE).catch((err) => setError(err.message));
-  useEffect(() => { cargar(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cargarResumen = () => api.portalResumen(propioId ? undefined : id).then(setResumen).catch(() => setResumen(null));
+  useEffect(() => { cargar(); cargarResumen(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (error) return <ErrorCarga error={error} />;
   if (!e) return <section className="card"><Cargando filas={6} /></section>;
@@ -53,6 +57,7 @@ export default function EmpleadoFicha() {
         </div>
         <div className="head-actions">
           <Badge>{e.estatus}</Badge>
+          {(esPropio || administra) && e.estatus === 'ACTIVO' && <Constancia idEmpleado={e.id_empleado} esPropio={esPropio} />}
           {esEmpleado && <Link to="/permisos" className="btn primary">Solicitar permiso</Link>}
           {administra && e.estatus !== 'BAJA' && <button className="btn" onClick={() => setBaja(true)}><UserMinus /> Dar de baja</button>}
         </div>
@@ -111,9 +116,27 @@ export default function EmpleadoFicha() {
         </div>
       </div>
 
+      {(esStaff || esPropio) && (
+        <div className="grid-2">
+          {resumen && <Horario horario={resumen.horario} editable={administra} idEmpleado={e.id_empleado} onGuardado={cargarResumen} />}
+          <Contacto e={e} editable={esPropio} onGuardado={cargar} />
+        </div>
+      )}
+
       <div className="grid-2">
         <section className="card">
           <h2>Asistencias recientes</h2>
+          {resumen?.periodo && (
+            <p className="contador-periodo">
+              En el periodo actual ({fecha(resumen.periodo.inicio)} – {fecha(resumen.periodo.fin)}):{' '}
+              <strong>{resumen.periodo.asistencias}</strong> asistencia(s) · <strong>{resumen.periodo.retardos}</strong> retardo(s) · <strong>{resumen.periodo.faltas}</strong> falta(s)
+              {resumen.periodo.justificadas > 0 && <> · <strong>{resumen.periodo.justificadas}</strong> justificada(s)</>}
+              {resumen.periodo.sin_goce > 0 && <> · <strong>{resumen.periodo.sin_goce}</strong> sin goce</>}
+              <span className={`pildora ${resumen.periodo.bono_puntualidad ? 'ok' : 'warn'}`}>
+                {resumen.periodo.bono_puntualidad ? 'Con bono de puntualidad' : 'Pierde bono de puntualidad'}
+              </span>
+            </p>
+          )}
           <div className="table-wrap"><table className="compact">
             <thead><tr><th>Fecha</th><th>Entrada</th><th>Salida</th><th>Estatus</th></tr></thead>
             <tbody>
@@ -149,7 +172,7 @@ export default function EmpleadoFicha() {
         </section>
       </div>
 
-      {esStaff && <ChecklistDocumentos idEmpleado={e.id_empleado} editable={administra} />}
+      {(esStaff || esPropio) && <Expediente idEmpleado={e.id_empleado} puedeMarcar={administra} puedeSubir={esPropio || administra} esPropio={esPropio} />}
 
       {(e.expedientes_digitales?.length > 0 || e.evaluaciones_desempeno?.length > 0) && (
         <div className="grid-2">
@@ -178,40 +201,178 @@ function antiguedad(ingreso, baja) {
 
 const MOTIVOS = { RENUNCIA: 'Renuncia voluntaria', FIN_CONTRATO: 'Fin de contrato', DESPIDO_JUSTIFICADO: 'Despido justificado', DESPIDO_INJUSTIFICADO: 'Despido injustificado' };
 
-// Documentos obligatorios del expediente (se marcan como entregados)
-function ChecklistDocumentos({ idEmpleado, editable }) {
+// Expediente digital con semáforo: verde entregado, ámbar pendiente. El empleado puede subir lo que le falta.
+function Expediente({ idEmpleado, puedeMarcar, puedeSubir, esPropio }) {
   const aviso = useAviso();
   const [docs, setDocs] = useState(null);
-  const [guardando, setGuardando] = useState('');
-  useEffect(() => { api.documentosEmpleado(idEmpleado).then(setDocs).catch(() => setDocs([])); }, [idEmpleado]);
-  async function marcar(d) {
-    setGuardando(d.tipo);
-    try {
-      await api.marcarDocumento(idEmpleado, d.tipo, !d.entregado_en);
-      setDocs(await api.documentosEmpleado(idEmpleado));
-    } catch (err) { aviso(err.message, 'error'); } finally { setGuardando(''); }
+  const [ocupado, setOcupado] = useState('');
+  const idConsulta = esPropio ? undefined : idEmpleado;
+  useEffect(() => { api.expediente(idConsulta).then(setDocs).catch(() => setDocs([])); }, [idConsulta]);
+  async function hacer(clave, fn) {
+    setOcupado(clave);
+    try { await fn(); setDocs(await api.expediente(idConsulta)); } catch (err) { aviso(err.message, 'error'); } finally { setOcupado(''); }
+  }
+  async function ver(d) {
+    try { const url = await api.archivoDocumento(d.tipo, idConsulta); if (url) window.open(url, '_blank', 'noopener'); } catch (err) { aviso(err.message, 'error'); }
   }
   if (!docs) return <section className="card"><Cargando filas={3} /></section>;
+  if (!docs.length) return null;
   const faltan = docs.filter((d) => !d.entregado_en).length;
+  const pct = Math.round(((docs.length - faltan) / Math.max(docs.length, 1)) * 100);
   return (
-    <section className="card">
+    <section className="card expediente">
       <div className="card-head">
-        <h2>Documentos del expediente</h2>
+        <div>
+          <h2>{esPropio ? 'Mi expediente' : 'Documentos del expediente'}</h2>
+          <p className="sub">{pct} % completo{faltan ? ` · ${esPropio ? 'te faltan' : 'faltan'} ${faltan}` : ''}</p>
+        </div>
         <Badge tono={faltan ? 'warn' : 'ok'}>{faltan ? `Faltan ${faltan}` : 'Completo'}</Badge>
       </div>
-      <ul className="checklist">
+      <div className="expediente-barra" aria-hidden="true"><span style={{ width: `${pct}%` }} /></div>
+      <ul className="checklist semaforo">
         {docs.map((d) => (
-          <li key={d.tipo} className={d.entregado_en ? 'hecho' : ''}>
-            <button className="check" disabled={!editable || guardando === d.tipo} onClick={() => marcar(d)}
+          <li key={d.tipo} className={d.entregado_en ? 'hecho' : 'falta'}>
+            <button className="check" disabled={!puedeMarcar || ocupado === d.tipo}
+              onClick={() => hacer(d.tipo, () => api.marcarDocumento(idEmpleado, d.tipo, !d.entregado_en))}
               aria-pressed={Boolean(d.entregado_en)} aria-label={`${d.nombre}: ${d.entregado_en ? 'entregado' : 'pendiente'}`}>
-              {guardando === d.tipo ? <Girando /> : d.entregado_en && <Check />}
+              {ocupado === d.tipo ? <Girando /> : d.entregado_en ? <Check /> : <CircleAlert />}
             </button>
             <span>{d.nombre}</span>
-            <small className="muted">{d.entregado_en ? `Entregado el ${fecha(d.entregado_en)}` : 'Pendiente'}</small>
+            <small>
+              {d.entregado_en ? `Entregado el ${fecha(d.entregado_en)}${d.subido_por_empleado ? ' (subido en línea)' : ''}` : 'Pendiente'}
+              {d.tiene_archivo && <button type="button" className="link-quitar" onClick={() => ver(d)}>Ver archivo</button>}
+              {!d.entregado_en && puedeSubir && (
+                <label className={`link-subir ${ocupado === `s${d.tipo}` ? 'deshabilitado' : ''}`}>
+                  {ocupado === `s${d.tipo}` ? 'Subiendo…' : 'Subir PDF o foto'}
+                  <input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" hidden onChange={(ev) => {
+                    const archivo = ev.target.files?.[0]; ev.target.value = '';
+                    if (archivo) hacer(`s${d.tipo}`, () => api.subirDocumento(d.tipo, archivo, idConsulta));
+                  }} />
+                </label>
+              )}
+            </small>
           </li>
         ))}
       </ul>
     </section>
+  );
+}
+
+// Teléfono, domicilio y contacto de emergencia: los cambia el empleado (RH recibe aviso). CURP, RFC, NSS y sueldo no.
+function Contacto({ e, editable, onGuardado }) {
+  const aviso = useAviso();
+  const CAMPOS = [['telefono', 'Teléfono'], ['domicilio', 'Domicilio'], ['contacto_emergencia_nombre', 'Contacto de emergencia'],
+    ['contacto_emergencia_parentesco', 'Parentesco'], ['contacto_emergencia_telefono', 'Teléfono de emergencia']];
+  const [editando, setEditando] = useState(false);
+  const [f, setF] = useState({});
+  const [guardando, setGuardando] = useState(false);
+  function abrir() { setF(Object.fromEntries(CAMPOS.map(([k]) => [k, e[k] ?? '']))); setEditando(true); }
+  async function guardar() {
+    setGuardando(true);
+    try {
+      const r = await api.actualizarContacto(f);
+      aviso(r.cambios ? 'Datos actualizados; RH recibió el aviso del cambio' : 'No hubo cambios');
+      setEditando(false); onGuardado();
+    } catch (err) { aviso(err.message, 'error'); } finally { setGuardando(false); }
+  }
+  return (
+    <section className="card">
+      <div className="card-head">
+        <h2>Contacto y emergencias</h2>
+        {editable && <button className="btn small" onClick={abrir}><Pencil /> Actualizar</button>}
+      </div>
+      <div className="datos">
+        <Dato label="Teléfono">{e.telefono}</Dato>
+        <Dato label="Domicilio">{e.domicilio}</Dato>
+        <Dato label="En caso de emergencia avisar a">{e.contacto_emergencia_nombre && `${e.contacto_emergencia_nombre}${e.contacto_emergencia_parentesco ? ` (${e.contacto_emergencia_parentesco})` : ''}`}</Dato>
+        <Dato label="Teléfono de emergencia">{e.contacto_emergencia_telefono}</Dato>
+      </div>
+      {editable && <p className="muted nota">CURP, RFC, NSS y sueldo solo los puede corregir Recursos Humanos.</p>}
+      {editando && (
+        <Modal titulo="Actualizar mis datos de contacto" onCerrar={() => setEditando(false)}
+          pie={<><button className="btn" onClick={() => setEditando(false)}>Cancelar</button><button className="btn primary" disabled={guardando} onClick={guardar}>{guardando && <Girando />} Guardar</button></>}>
+          <div className="form-grid">
+            {CAMPOS.map(([k, label]) => (
+              <label key={k} className="field" style={k === 'domicilio' ? { gridColumn: '1 / -1' } : undefined}><span>{label}</span>
+                <input value={f[k]} onChange={(ev) => setF({ ...f, [k]: ev.target.value })} maxLength={k === 'domicilio' ? 250 : 120}
+                  inputMode={k.endsWith('telefono') ? 'tel' : undefined} />
+              </label>
+            ))}
+          </div>
+        </Modal>
+      )}
+    </section>
+  );
+}
+
+// Horario semanal (RH lo edita) y resumen de incidencias del periodo de pago
+function Horario({ horario, editable, idEmpleado, onGuardado }) {
+  const aviso = useAviso();
+  const [editando, setEditando] = useState(null);
+  const [guardando, setGuardando] = useState(false);
+  async function guardar() {
+    setGuardando(true);
+    try { await api.guardarHorario(idEmpleado, editando); aviso('Horario guardado'); setEditando(null); onGuardado(); } catch (err) { aviso(err.message, 'error'); } finally { setGuardando(false); }
+  }
+  return (
+    <section className="card">
+      <div className="card-head">
+        <h2>Horario</h2>
+        {editable && <button className="btn small" onClick={() => setEditando(horario.semana.map((d) => ({ ...d, entrada: d.entrada ?? '09:00', salida: d.salida ?? '18:00' })))}><Pencil /> Editar</button>}
+      </div>
+      {!horario.definido ? <p className="muted">Sin horario asignado.</p> : (
+        <ol className="semana">
+          {horario.semana.map((d) => (
+            <li key={d.dia} className={`${d.dia === horario.hoy.dia ? 'hoy' : ''} ${d.descanso ? 'descanso' : ''}`}>
+              <span>{d.nombre.slice(0, 3)}</span><strong>{d.descanso ? 'Descanso' : `${d.entrada}–${d.salida}`}</strong>
+            </li>
+          ))}
+        </ol>
+      )}
+      {editando && (
+        <Modal titulo="Editar horario semanal" onCerrar={() => setEditando(null)}
+          pie={<><button className="btn" onClick={() => setEditando(null)}>Cancelar</button><button className="btn primary" disabled={guardando} onClick={guardar}>{guardando && <Girando />} Guardar</button></>}>
+          <table className="compact editor-horario">
+            <tbody>
+              {editando.map((d, i) => (
+                <tr key={d.dia}>
+                  <td>{d.nombre}</td>
+                  <td><label className="mini-check"><input type="checkbox" checked={d.descanso} onChange={(ev) => setEditando(editando.map((x, j) => (j === i ? { ...x, descanso: ev.target.checked } : x)))} /> Descanso</label></td>
+                  <td><input type="time" value={d.entrada} disabled={d.descanso} onChange={(ev) => setEditando(editando.map((x, j) => (j === i ? { ...x, entrada: ev.target.value } : x)))} aria-label={`Entrada ${d.nombre}`} /></td>
+                  <td><input type="time" value={d.salida} disabled={d.descanso} onChange={(ev) => setEditando(editando.map((x, j) => (j === i ? { ...x, salida: ev.target.value } : x)))} aria-label={`Salida ${d.nombre}`} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Modal>
+      )}
+    </section>
+  );
+}
+
+function Constancia({ idEmpleado, esPropio }) {
+  const aviso = useAviso();
+  const [abierto, setAbierto] = useState(false);
+  const [conSueldo, setConSueldo] = useState(false);
+  const [bajando, setBajando] = useState(false);
+  async function bajar() {
+    setBajando(true);
+    try { await api.constanciaLaboral(esPropio ? undefined : idEmpleado, conSueldo); setAbierto(false); } catch (e) { aviso(e.message, 'error'); } finally { setBajando(false); }
+  }
+  return (
+    <>
+      <button className="btn" onClick={() => setAbierto(true)}><FileBadge /> Constancia laboral</button>
+      {abierto && (
+        <Modal titulo="Descargar constancia laboral" onCerrar={() => setAbierto(false)}
+          pie={<><button className="btn" onClick={() => setAbierto(false)}>Cancelar</button><button className="btn primary" disabled={bajando} onClick={bajar}>{bajando ? <Girando /> : <FileDown />} Descargar PDF</button></>}>
+          <p className="muted" style={{ marginTop: 0 }}>Sale con el membrete de la empresa, folio y sello digital de verificación. Sirve para guarderías, créditos, visas o trámites bancarios.</p>
+          <div className="opciones-goce">
+            <button type="button" className={!conSueldo ? 'activa' : ''} onClick={() => setConSueldo(false)}><FileBadge /><strong>Sin sueldo</strong><small>Solo antigüedad y puesto.</small></button>
+            <button type="button" className={conSueldo ? 'activa' : ''} onClick={() => setConSueldo(true)}><Banknote /><strong>Con sueldo</strong><small>Incluye salario diario y mensual aproximado.</small></button>
+          </div>
+        </Modal>
+      )}
+    </>
   );
 }
 

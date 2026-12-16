@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import * as s from '../services/rh.service.js';
+import * as portal from '../services/portal.service.js';
 import { empresaDeEmpleado } from '../services/asistencias.service.js';
 import { alcance, exigirEmpresa, permitir, STAFF } from '../middlewares/auth.js';
 import { h, errorHttp } from '../utils.js';
@@ -59,5 +60,19 @@ router.get('/bajas/:idEmpleado', permitir(...ADMINISTRA), h(async (req, res) => 
 router.post('/bajas/:idEmpleado', permitir(...ADMINISTRA), h(async (req, res) => {
   res.json(await s.darDeBaja(await delEmpleado(req), req.body, alcance(req)));
 }));
+
+// Cambios de datos de contacto hechos por los empleados
+router.get('/cambios-datos', h(async (req, res) => res.json(await portal.cambiosPendientes(alcance(req)))));
+router.post('/cambios-datos/:id/revisado', h(async (req, res) => res.json(await portal.revisarCambio(Number(req.params.id), alcance(req), req.user))));
+
+// Avisos, políticas y reglamento
+router.get('/comunicados', h(async (req, res) => res.json(await portal.comunicados(alcance(req)))));
+router.get('/comunicados/:id/enterados', h(async (req, res) => res.json(await portal.pendientesDeEnterado(Number(req.params.id), alcance(req)))));
+router.post('/comunicados', permitir(...ADMINISTRA), h(async (req, res) => {
+  if (req.body.id_empresa) exigirEmpresa(req, Number(req.body.id_empresa));
+  else if (req.user.rol !== 'SUPER_ADMIN') throw errorHttp(403, 'Elige la empresa del aviso');
+  res.status(201).json(await portal.publicarComunicado(req.body, req.user));
+}));
+router.delete('/comunicados/:id', permitir(...ADMINISTRA), h(async (req, res) => res.json(await portal.archivarComunicado(Number(req.params.id), alcance(req)))));
 
 export default router;

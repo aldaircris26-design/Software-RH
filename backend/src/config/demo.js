@@ -616,3 +616,64 @@ export async function cargarDemoPermisos(client) {
   await insertar('VV-003', 'VACACIONES', habil(20), habil(24), 'RECHAZADO', 'Viaje familiar', 'Cierre de inventario anual: esa semana no se autorizan vacaciones. Propón otras fechas.');
   await insertar('VV-003', 'PERMISO_SIN_GOCE', habil(9), habil(9), 'APROBADO', 'Mudanza', 'Aprobado sin goce de sueldo: no es un motivo previsto en el reglamento interno.');
 }
+
+// Portal del empleado: horarios, datos de contacto, expediente y avisos de la empresa
+export async function cargarDemoPortal(client) {
+  const { rows: emps } = await client.query(`
+    SELECT e.id_empleado, e.id_empresa, e.numero_empleado, p.titulo_puesto AS puesto,
+           (SELECT a.hora_entrada FROM asistencias a WHERE a.id_empleado = e.id_empleado AND a.hora_entrada IS NOT NULL
+             ORDER BY a.fecha DESC LIMIT 1) AS ultima_entrada
+    FROM empleados e JOIN empresas em ON em.id_empresa = e.id_empresa JOIN puestos p ON p.id_puesto = e.id_puesto
+    WHERE em.rfc IN ('CVV150301AB1', 'DVV180715QX2', 'SAV190110KL3')`);
+  if (!emps.length) return null;
+  for (const e of emps) {
+    let dias;
+    if (/cajer/i.test(e.puesto)) {
+      const vespertino = e.ultima_entrada && String(e.ultima_entrada) >= '12:00';
+      dias = [1, 2, 3, 4, 5, 6].map((d) => [d, vespertino ? '14:00' : '08:00', vespertino ? '22:00' : '16:00']);
+    } else if (/almac/i.test(e.puesto)) {
+      dias = [1, 2, 3, 4, 5, 6].map((d) => [d, '08:00', '17:00']);
+    } else {
+      dias = [[1, '09:00', '18:00'], [2, '09:00', '18:00'], [3, '09:00', '18:00'], [4, '09:00', '18:00'], [5, '09:00', '18:00'], [6, '09:00', '14:00']];
+    }
+    for (const [d, ent, sal] of dias) {
+      await client.query('INSERT INTO horarios_empleado (id_empleado, dia_semana, entrada, salida) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING', [e.id_empleado, d, ent, sal]);
+    }
+    // La constancia de NSS se agregó al expediente: casi todos ya la entregaron
+    if (!['VV-005', 'VV-016'].includes(e.numero_empleado)) {
+      await client.query("INSERT INTO documentos_empleado (id_empleado, tipo, entregado_en) VALUES ($1, 'NSS', CURRENT_DATE - 120) ON CONFLICT DO NOTHING", [e.id_empleado]);
+    }
+  }
+  const ana = emps.find((e) => e.numero_empleado === 'VV-003');
+  if (ana) {
+    await client.query(`UPDATE empleados SET telefono = '443 218 4471', domicilio = 'Av. Madero Poniente 1450, Col. Centro, Morelia, Mich.',
+      contacto_emergencia_nombre = 'María Ruiz Pérez', contacto_emergencia_parentesco = 'Madre', contacto_emergencia_telefono = '443 315 9902'
+      WHERE id_empleado = $1`, [ana.id_empleado]);
+  }
+  const brenda = emps.find((e) => e.numero_empleado === 'VV-004');
+  if (brenda) {
+    await client.query("UPDATE empleados SET telefono = '443 590 1123' WHERE id_empleado = $1", [brenda.id_empleado]);
+    await client.query('INSERT INTO cambios_datos_empleado (id_empleado, cambios) VALUES ($1, $2)',
+      [brenda.id_empleado, { 'Teléfono': { antes: '443 590 0087', despues: '443 590 1123' } }]);
+  }
+
+  const avisos = [
+    ['REGLAMENTO', 'Reglamento Interior de Trabajo 2026', 'Resumen de las reglas principales:\n\n1. Jornada y puntualidad: se considera retardo la llegada después de 10 minutos de la hora de entrada. Tres retardos en una quincena equivalen a una falta.\n2. Faltas: deben justificarse con documento a más tardar el día hábil siguiente.\n3. Uniforme y gafete: son obligatorios dentro de la tienda.\n4. Manejo de caja: cada cajero firma su corte al terminar el turno; los faltantes se investigan con el conteo y el registro de asistencia.\n5. Inventario: está prohibido sacar mercancía sin ticket de venta o vale autorizado.\n\nEl documento completo está disponible con Recursos Humanos.'],
+    ['POLITICA', 'Política de retardos y bono de puntualidad', 'El bono de puntualidad se paga en la quincena en que no hay ningún retardo ni falta. Los permisos y vacaciones aprobados no afectan el bono. Si tienes una cita médica, pide el permiso con anticipación desde el portal y adjunta tu justificante.'],
+    ['COMUNICADO', 'Cierre de inventario anual', 'Del 22 al 26 de diciembre se hará el conteo anual de inventario en todas las sucursales. Esa semana no se autorizan vacaciones. Gracias por tu apoyo.'],
+  ];
+  const ids = [];
+  for (const [tipo, titulo, cuerpo] of avisos) {
+    const { rows: [c] } = await client.query(`INSERT INTO comunicados (id_empresa, tipo, titulo, cuerpo, publicado_en)
+      VALUES (NULL, $1, $2, $3, CURRENT_TIMESTAMP - ($4 || ' days')::interval) RETURNING id_comunicado`, [tipo, titulo, cuerpo, String(30 - ids.length * 12)]);
+    ids.push(c.id_comunicado);
+  }
+  // La mayoría ya dio "Enterado" al reglamento; Ana todavía no ha leído el comunicado del inventario
+  for (const e of emps) {
+    if (e.numero_empleado !== 'VV-009') await client.query('INSERT INTO comunicados_enterados (id_comunicado, id_empleado) VALUES ($1, $2) ON CONFLICT DO NOTHING', [ids[0], e.id_empleado]);
+    if (Number(e.numero_empleado.slice(3)) % 3 === 0 && e.numero_empleado !== 'VV-003') {
+      await client.query('INSERT INTO comunicados_enterados (id_comunicado, id_empleado) VALUES ($1, $2) ON CONFLICT DO NOTHING', [ids[2], e.id_empleado]);
+    }
+  }
+  return true;
+}

@@ -195,7 +195,9 @@ export async function misRecibos(idEmpleado) {
     SELECT n.id_nomina, n.periodo_nombre, n.fecha_inicio, n.fecha_fin, n.fecha_pago, em.nombre_comercial AS empresa,
            (SELECT cf.uuid FROM cfdi_nomina cf WHERE cf.id_nomina = n.id_nomina AND cf.id_empleado = $1 AND cf.estado = 'TIMBRADO') AS uuid,
            COALESCE(SUM(d.monto) FILTER (WHERE c.tipo = 'PERCEPCION'), 0) AS percepciones,
-           COALESCE(SUM(d.monto) FILTER (WHERE c.tipo = 'DEDUCCION'), 0) AS deducciones
+           COALESCE(SUM(d.monto) FILTER (WHERE c.tipo = 'DEDUCCION'), 0) AS deducciones,
+           -- Desglose para que el empleado entienda su pago sin abrir el PDF
+           JSON_AGG(JSON_BUILD_OBJECT('codigo', c.codigo, 'concepto', c.nombre, 'tipo', c.tipo, 'monto', d.monto) ORDER BY c.tipo DESC, c.codigo) AS conceptos
     FROM nominas_detalles d
     JOIN nominas_cabecera n ON n.id_nomina = d.id_nomina
     JOIN empresas em ON em.id_empresa = n.id_empresa

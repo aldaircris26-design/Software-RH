@@ -50,6 +50,9 @@ export async function saldoVacaciones(idEmpleado) {
   proximo.setFullYear(proximo.getFullYear() + 1);
   const limite = new Date(`${ultimoAniversario}T12:00:00`);
   limite.setMonth(limite.getMonth() + 6);
+  // Art. 81: el patrón debe otorgarlas dentro de los 6 meses; art. 516: el derecho prescribe un año después (18 meses)
+  const prescriben = new Date(`${ultimoAniversario}T12:00:00`);
+  prescriben.setMonth(prescriben.getMonth() + 18);
   const sd = Number(e.salario_diario) || 0;
   return {
     anios, correspondientes, usados, pendientes,
@@ -59,6 +62,7 @@ export async function saldoVacaciones(idEmpleado) {
     proximo_aniversario: proximo.toLocaleDateString('en-CA'),
     dias_proximo_anio: diasPorAntiguedad(anios + 1),
     tomar_antes_de: anios >= 1 ? limite.toLocaleDateString('en-CA') : null,
+    prescriben_el: anios >= 1 ? prescriben.toLocaleDateString('en-CA') : null,
     // Prima vacacional mínima: 25 % del salario de los días de vacaciones (art. 80 LFT)
     prima_vacacional: Math.round(correspondientes * sd * 0.25 * 100) / 100,
   };
@@ -107,6 +111,10 @@ async function evaluar(sol) {
 
   if (sol.tipo === 'INCAPACIDAD') {
     motivos.push('Las incapacidades del IMSS no se rechazan: solo verifica el folio del certificado.');
+    if (!sol.evidencia_nombre) {
+      if (nivel === 'ok') nivel = 'revisar';
+      motivos.push('Falta el certificado de incapacidad (ST-7 o similar): sin él la falta no se puede justificar ante el IMSS.');
+    }
   }
   if (sol.tipo === 'PERMISO') {
     motivos.push(sol.evidencia_nombre ? `Adjuntó justificante: ${sol.evidencia_nombre}.` : 'No adjuntó justificante.');
@@ -203,4 +211,10 @@ export async function resolver(sol, estado, { goce, comentario, usuario } = {}) 
   } finally {
     client.release();
   }
+}
+
+export async function cancelar(id) {
+  const { rows } = await pool.query(`UPDATE solicitudes_permisos SET estado_aprobacion = 'CANCELADO', resuelto_en = CURRENT_TIMESTAMP
+    WHERE id_solicitud = $1 AND estado_aprobacion = 'PENDIENTE' RETURNING *`, [id]);
+  return rows[0];
 }

@@ -63,6 +63,15 @@ router.post('/', upload.single('documento'), h(async (req, res) => {
   res.status(201).json(await s.crear(datos, req.file));
 }));
 
+// El empleado cancela su propia solicitud mientras siga pendiente
+router.post('/:id/cancelar', h(async (req, res) => {
+  const sol = await s.obtener(req.params.id);
+  if (!sol) throw errorHttp(404, 'Solicitud no encontrada');
+  if (soloPropio(req)) { if (sol.id_empleado !== req.user.id_empleado) throw errorHttp(403, 'No es tu solicitud'); } else exigirEmpresa(req, sol.id_empresa);
+  if (sol.estado_aprobacion !== 'PENDIENTE') throw errorHttp(409, 'Solo se puede cancelar una solicitud pendiente');
+  res.json(await s.cancelar(sol.id_solicitud));
+}));
+
 // Justificante adjunto: lo ve el propio empleado o RH de su empresa
 router.get('/:id/evidencia', h(async (req, res) => {
   const sol = await s.obtener(req.params.id);

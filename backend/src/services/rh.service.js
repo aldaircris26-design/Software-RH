@@ -16,6 +16,7 @@ export const DOCUMENTOS = {
   ACTA_NACIMIENTO: 'Acta de nacimiento',
   COMPROBANTE_DOMICILIO: 'Comprobante de domicilio',
   CONSTANCIA_FISCAL: 'Constancia de situación fiscal',
+  NSS: 'Número de Seguridad Social (constancia IMSS)',
   CONTRATO_FIRMADO: 'Contrato firmado',
 };
 
@@ -310,10 +311,13 @@ export async function cancelarPrestamo(id, alcance) {
 
 // ---------- Documentos del expediente ----------
 export async function documentos(idEmpleado) {
-  const { rows } = await pool.query('SELECT tipo, entregado_en FROM documentos_empleado WHERE id_empleado = $1', [idEmpleado]);
-  return Object.entries(DOCUMENTOS).map(([tipo, nombre]) => ({
-    tipo, nombre, entregado_en: rows.find((r) => r.tipo === tipo)?.entregado_en ?? null,
-  }));
+  const { rows } = await pool.query(`SELECT tipo, entregado_en, archivo_nombre, subido_por_empleado, archivo IS NOT NULL AS tiene_archivo
+    FROM documentos_empleado WHERE id_empleado = $1`, [idEmpleado]);
+  return Object.entries(DOCUMENTOS).map(([tipo, nombre]) => {
+    const d = rows.find((r) => r.tipo === tipo);
+    return { tipo, nombre, entregado_en: d?.entregado_en ?? null, tiene_archivo: d?.tiene_archivo ?? false,
+      archivo_nombre: d?.archivo_nombre ?? null, subido_por_empleado: d?.subido_por_empleado ?? false };
+  });
 }
 
 export async function marcarDocumento(idEmpleado, tipo, entregado, usuario) {

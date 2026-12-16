@@ -862,7 +862,7 @@ tr.inactivo td { color: var(--tinta-3); }
 .credencial-banda { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 0.9em 1.3em; background: #0b6e52; color: #fff; }
 .credencial-marca { font-weight: 700; font-size: 1.15em; letter-spacing: -0.01em; }
 .credencial-tipo { font-size: 0.82em; opacity: 0.85; }
-.credencial-cuerpo { display: grid; grid-template-columns: 26% 1fr 22%; gap: 1.1em; padding: 1.1em 1.3em 0.9em; align-items: center; }
+.credencial-cuerpo { display: grid; grid-template-columns: 26% 1fr 22%; gap: 1.1em; padding: 1.3em 1.3em 0.9em; align-items: start; }
 .credencial-foto { aspect-ratio: 3 / 4; border-radius: 8px; overflow: hidden; background: #e7efe9; display: grid; place-items: center; border: 2px solid #0b6e52; }
 .credencial-foto img { width: 100%; height: 100%; object-fit: cover; }
 .credencial-foto span { font-family: var(--mono); font-weight: 700; font-size: 1.8em; color: #0b6e52; }
@@ -883,4 +883,74 @@ tr.inactivo td { color: var(--tinta-3); }
   body.imprimiendo-credencial .credencial, body.imprimiendo-credencial .credencial * { visibility: visible !important; }
   body.imprimiendo-credencial .credencial { position: fixed; top: 10mm; left: 10mm; width: 85.6mm; max-width: none; font-size: 6.4pt; box-shadow: none;
     -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+
+/* ---------- Portal del empleado: horario, avisos, préstamos y desglose ---------- */
+.horario-hoy { display: flex; align-items: center; gap: 14px; }
+.horario-hoy .icono { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--sello-suave); color: var(--sello); flex: none; }
+.horario-hoy .icono svg { width: 22px; height: 22px; }
+.horario-hoy strong { display: block; font-size: 1.3rem; font-weight: 600; margin: 2px 0; font-family: var(--mono); }
+.horario-hoy .muted { font-size: 0.82rem; }
+.semana { list-style: none; margin: 16px 0 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.semana li { border: 1px solid var(--linea); border-radius: var(--r-sm); padding: 6px 4px; text-align: center; display: grid; gap: 2px; font-size: 0.72rem; }
+.semana li span { color: var(--tinta-3); font-weight: 600; }
+.semana li strong { font-family: var(--mono); font-weight: 500; font-size: 0.68rem; line-height: 1.3; word-break: break-word; }
+.semana li.hoy { border-color: var(--sello); box-shadow: inset 0 0 0 1px var(--sello); }
+.semana li.descanso { background: var(--hundido); }
+.semana li.descanso strong { color: var(--tinta-3); }
+.bono { margin: 14px 0 0; font-size: 0.85rem; padding: 8px 12px; border-radius: var(--r-sm); }
+.bono.si { background: var(--sello-suave); color: var(--texto-verde, var(--tinta)); }
+.bono.no { background: var(--ambar-suave); color: var(--texto-ambar, var(--tinta)); }
+
+.avisos-empresa ul { list-style: none; margin: 0; padding: 0; }
+.avisos-empresa li { border-bottom: 1px solid var(--linea); }
+.avisos-empresa li:last-child { border-bottom: 0; }
+.aviso-titulo { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; background: none; border: 0; color: var(--tinta); font: inherit; text-align: left; cursor: pointer; }
+.aviso-titulo small { display: block; color: var(--tinta-3); font-size: 0.76rem; }
+.avisos-empresa li.nuevo .aviso-titulo strong::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ambar); margin-right: 8px; vertical-align: 1px; }
+.aviso-titulo .leido { display: inline-flex; align-items: center; gap: 4px; color: var(--sello); font-size: 0.8rem; white-space: nowrap; }
+.aviso-titulo .leido svg { width: 15px; height: 15px; }
+.aviso-cuerpo { padding: 0 0 14px; }
+.aviso-cuerpo p { white-space: pre-line; margin: 0 0 12px; font-size: 0.88rem; line-height: 1.55; color: var(--tinta-2); }
+
+.prestamo { display: grid; gap: 10px; }
+.prestamo-cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.prestamo-cifras small { display: block; color: var(--tinta-3); font-size: 0.78rem; }
+.prestamo-cifras strong { font-size: 1.05rem; }
+
+.lista-recibos.con-desglose li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; }
+.recibo-toggle { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; background: none; border: 0; padding: 0; color: var(--tinta); font: inherit; text-align: left; cursor: pointer; }
+.recibo-toggle svg { width: 16px; height: 16px; color: var(--tinta-3); }
+.recibo-toggle .block { color: var(--tinta-3); font-size: 0.8rem; }
+.desglose { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 6px 20px; padding: 12px 14px; background: var(--hundido); border-radius: var(--r-sm); font-size: 0.84rem; }
+.desglose h3 { font-size: 0.78rem; color: var(--tinta-3); margin: 0 0 6px; font-weight: 600; }
+.desglose p { display: flex; justify-content: space-between; gap: 10px; margin: 0 0 4px; }
+.desglose p.total { border-top: 1px solid var(--linea); padding-top: 4px; font-weight: 600; }
+.desglose p.neto { grid-column: 1 / -1; border-top: 1px solid var(--linea); padding-top: 8px; margin: 4px 0 0; font-size: 0.95rem; }
+
+/* ---------- Ficha: expediente con semáforo, contacto, horario ---------- */
+.expediente-barra { height: 6px; border-radius: 4px; background: color-mix(in srgb, var(--ambar) 25%, transparent); margin: 4px 0 14px; overflow: hidden; }
+.expediente-barra span { display: block; height: 100%; background: var(--sello); border-radius: 4px; }
+.checklist.semaforo li.falta .check { border-color: var(--ambar); color: var(--ambar); background: var(--ambar-suave); }
+.checklist.semaforo li.falta .check svg { width: 14px; height: 14px; }
+.checklist.semaforo li small { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.checklist.semaforo li.hecho small { color: var(--sello); }
+.link-subir { color: var(--sello); text-decoration: underline; cursor: pointer; font-size: 0.8rem; }
+.link-subir.deshabilitado { pointer-events: none; opacity: 0.6; }
+.checklist .link-quitar { padding: 0; }
+.contador-periodo { margin: -4px 0 12px; font-size: 0.84rem; color: var(--tinta-2); display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }
+.contador-periodo strong { color: var(--tinta); font-family: var(--mono); }
+.pildora { margin-left: auto; font-size: 0.74rem; padding: 2px 8px; border-radius: 999px; font-weight: 600; }
+.pildora.ok { background: var(--sello-suave); color: var(--sello); }
+.pildora.warn { background: var(--ambar-suave); color: var(--ambar); }
+.editor-horario td { padding: 6px 8px; }
+.editor-horario input[type=time] { width: auto; padding: 5px 8px; }
+.mini-check { display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem; cursor: pointer; }
+.mini-check input { width: auto; }
+.aviso-campo { color: var(--ambar); font-size: 0.78rem; margin-top: 4px; }
+.lista-avisos .acciones-fila { grid-column: 2; grid-row: 1 / span 2; display: inline-flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 720px) {
+  .semana { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .pildora { margin-left: 0; }
+  .lista-avisos .acciones-fila { grid-column: 1 / -1; grid-row: auto; justify-content: flex-start; }
 }

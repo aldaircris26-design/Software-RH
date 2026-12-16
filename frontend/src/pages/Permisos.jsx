@@ -64,13 +64,15 @@ export default function Permisos() {
             <option value="PENDIENTE">Pendientes</option>
             <option value="APROBADO">Aprobadas</option>
             <option value="RECHAZADO">Rechazadas</option>
+            <option value="CANCELADO">Canceladas</option>
           </select>
         </div>
         {error && <div className="alert-box">{error.message ?? String(error)}</div>}
         <div className="solicitudes">
           {solicitudes?.map((p) => (
             <TarjetaSolicitud key={p.id_solicitud} p={p} verEmpleado={esStaff} verEvaluacion={esStaff}
-              puedeResolver={esStaff} onResolver={(sol, decision) => setResolviendo({ sol, decision })} />
+              puedeResolver={esStaff} onResolver={(sol, decision) => setResolviendo({ sol, decision })}
+              puedeCancelar={p.id_empleado === usuario.id_empleado} onCancelada={() => { recargar(); cargarSaldo(); }} />
           ))}
           {solicitudes?.length === 0 && <Vacio icono={CalendarClock} titulo={estado === 'PENDIENTE' ? 'No hay solicitudes por aprobar' : 'No hay solicitudes'} />}
         </div>

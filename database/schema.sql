@@ -559,3 +559,77 @@ CREATE TABLE IF NOT EXISTS empleados_fotos (
     contenido      BYTEA NOT NULL,
     actualizado_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+-- =============================================================
+-- 008: Portal del empleado: horarios, contacto, expediente digital, avisos y constancias
+-- =============================================================
+
+-- El empleado puede cancelar una solicitud mientras siga pendiente
+DO $$ BEGIN
+  ALTER TABLE solicitudes_permisos DROP CONSTRAINT IF EXISTS solicitudes_permisos_estado_aprobacion_check;
+  ALTER TABLE solicitudes_permisos ADD CONSTRAINT solicitudes_permisos_estado_aprobacion_check
+    CHECK (estado_aprobacion IN ('PENDIENTE', 'APROBADO', 'RECHAZADO', 'CANCELADO'));
+END $$;
+
+-- Datos de contacto que el propio empleado puede actualizar (RH recibe aviso del cambio)
+ALTER TABLE empleados
+  ADD COLUMN IF NOT EXISTS telefono VARCHAR(20),
+  ADD COLUMN IF NOT EXISTS domicilio VARCHAR(250),
+  ADD COLUMN IF NOT EXISTS contacto_emergencia_nombre VARCHAR(120),
+  ADD COLUMN IF NOT EXISTS contacto_emergencia_parentesco VARCHAR(40),
+  ADD COLUMN IF NOT EXISTS contacto_emergencia_telefono VARCHAR(20);
+
+CREATE TABLE IF NOT EXISTS cambios_datos_empleado (
+    id_cambio      SERIAL PRIMARY KEY,
+    id_empleado    INT NOT NULL REFERENCES empleados(id_empleado) ON DELETE CASCADE,
+    cambios        JSONB NOT NULL,
+    creado_en      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    revisado_en    TIMESTAMP,
+    id_usuario_reviso INT REFERENCES usuarios(id_usuario) ON DELETE SET NULL
+);
+
+-- Archivo del documento del expediente (el empleado puede subir el que le falta)
+ALTER TABLE documentos_empleado
+  ADD COLUMN IF NOT EXISTS archivo_nombre VARCHAR(160),
+  ADD COLUMN IF NOT EXISTS archivo_mime VARCHAR(80),
+  ADD COLUMN IF NOT EXISTS archivo BYTEA,
+  ADD COLUMN IF NOT EXISTS subido_por_empleado BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- Horario semanal (0 = domingo … 6 = sábado). Un día sin renglón es día de descanso.
+CREATE TABLE IF NOT EXISTS horarios_empleado (
+    id_empleado  INT NOT NULL REFERENCES empleados(id_empleado) ON DELETE CASCADE,
+    dia_semana   SMALLINT NOT NULL CHECK (dia_semana BETWEEN 0 AND 6),
+    entrada      TIME NOT NULL,
+    salida       TIME NOT NULL,
+    PRIMARY KEY (id_empleado, dia_semana)
+);
+
+-- Avisos, políticas y reglamento con acuse de "Enterado"
+CREATE TABLE IF NOT EXISTS comunicados (
+    id_comunicado      SERIAL PRIMARY KEY,
+    id_empresa         INT REFERENCES empresas(id_empresa) ON DELETE CASCADE, -- NULL = todas las empresas
+    tipo               VARCHAR(12) NOT NULL CHECK (tipo IN ('REGLAMENTO', 'POLITICA', 'COMUNICADO')),
+    titulo             VARCHAR(150) NOT NULL,
+    cuerpo             TEXT NOT NULL,
+    requiere_enterado  BOOLEAN NOT NULL DEFAULT TRUE,
+    activo             BOOLEAN NOT NULL DEFAULT TRUE,
+    publicado_en       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    id_usuario         INT REFERENCES usuarios(id_usuario) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS comunicados_enterados (
+    id_comunicado  INT NOT NULL REFERENCES comunicados(id_comunicado) ON DELETE CASCADE,
+    id_empleado    INT NOT NULL REFERENCES empleados(id_empleado) ON DELETE CASCADE,
+    enterado_en    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id_comunicado, id_empleado)
+);
+
+-- Constancias laborales emitidas (folio y código de verificación)
+CREATE TABLE IF NOT EXISTS constancias_laborales (
+    folio        SERIAL PRIMARY KEY,
+    id_empleado  INT NOT NULL REFERENCES empleados(id_empleado) ON DELETE CASCADE,
+    con_sueldo   BOOLEAN NOT NULL,
+    codigo       VARCHAR(20) NOT NULL,
+    emitida_en   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    id_usuario   INT REFERENCES usuarios(id_usuario) ON DELETE SET NULL
+);
