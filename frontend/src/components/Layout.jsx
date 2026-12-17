@@ -45,7 +45,6 @@ const SECCIONES = [
 const coincide = (pathname, to) => pathname === to || pathname.startsWith(`${to}/`);
 
 const iniciales = (nombre = '') => nombre.split(' ').slice(0, 2).map((p) => p[0]).join('').toUpperCase();
-const hoy = () => new Date().toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 
 export default function Layout() {
   const { usuario, empresas, salir, puede, aviso, setAviso } = useAuth();
@@ -96,6 +95,16 @@ export default function Layout() {
     try { return new Set(JSON.parse(localStorage.getItem('nexora_menu') ?? '[]')); } catch { return new Set(); }
   });
   const [menuMovil, setMenuMovil] = useState(false);
+  // Menú superior (diseño con barra arriba): qué sección tiene abierta su lista
+  const [desplegado, setDesplegado] = useState(null);
+  useEffect(() => {
+    if (!desplegado) return undefined;
+    const fuera = (ev) => { if (!ev.target.closest?.('.nav-secciones')) setDesplegado(null); };
+    const tecla = (ev) => ev.key === 'Escape' && setDesplegado(null);
+    document.addEventListener('mousedown', fuera);
+    document.addEventListener('keydown', tecla);
+    return () => { document.removeEventListener('mousedown', fuera); document.removeEventListener('keydown', tecla); };
+  }, [desplegado]);
   // En computadora el menú se puede esconder y dejar solo los íconos
   const [corto, setCorto] = useState(() => { try { return localStorage.getItem('nexora_menu_corto') === '1'; } catch { return false; } });
   useEffect(() => { try { localStorage.setItem('nexora_menu_corto', corto ? '1' : '0'); } catch { /* sin almacenamiento */ } }, [corto]);
@@ -109,6 +118,7 @@ export default function Layout() {
   const seccionActual = secciones.find((sec) => sec.items.some((i) => coincide(pathname, i.to)))?.id;
   useEffect(() => {
     setMenuMovil(false);
+    setDesplegado(null);
     if (seccionActual && !abiertas.has(seccionActual)) setAbiertas((a) => new Set([...a, seccionActual]));
   }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { try { localStorage.setItem('nexora_menu', JSON.stringify([...abiertas])); } catch { /* sin almacenamiento */ } }, [abiertas]);
@@ -117,6 +127,7 @@ export default function Layout() {
   // Título de la sección actual para la barra superior (la ruta más larga que coincide)
   const actual = todos.filter((i) => coincide(pathname, i.to)).sort((x, y) => y.to.length - x.to.length)[0]
     ?? (pathname === '/perfil' ? { label: 'Mi perfil' } : null);
+  const padre = secciones.find((sec) => sec.id === seccionActual)?.label ?? null;
   const enlace = ({ to, label, titulo, icono: Icono, contador }) => (
     <NavLink key={to} to={to} end={to === '/empleados' || to === '/inventario'} className="menu-item" title={titulo ?? label}>
       <Icono aria-hidden="true" />
@@ -124,7 +135,6 @@ export default function Layout() {
       {contador && pendientes > 0 && <span className="contador" aria-label={`${pendientes} sin revisar`}>{pendientes}</span>}
     </NavLink>
   );
-  const numEmpresas = empresas?.length || null;
 
   return (
     <div className={`shell ${corto ? 'menu-corto' : ''}`}>
@@ -163,11 +173,28 @@ export default function Layout() {
           <Menu className="solo-movil" />
           {corto ? <PanelLeftOpen className="solo-escritorio" /> : <PanelLeftClose className="solo-escritorio" />}
         </button>
-        <div className="ruta">
-          <span className="prompt" aria-hidden="true">~/</span>
-          <span className="muted ruta-raiz">Nexora Systems RH</span>
-          {actual && <><span className="ruta-raiz" aria-hidden="true">/</span><strong>{actual.titulo ?? actual.label}</strong></>}
-        </div>
+        <Link to="/" className="marca-superior" aria-label="Nexora Systems RH, inicio">
+          <IsotipoNexora size={30} />
+          <span>Nexora <small>RH</small></span>
+        </Link>
+        <nav className="nav-secciones" aria-label="Secciones">
+          {sueltos.map(({ to, label }) => <NavLink key={to} to={to} className="nav-sec">{label}</NavLink>)}
+          {secciones.map((sec) => (
+            <div key={sec.id} className="nav-sec-grupo">
+              <button type="button" className={`nav-sec ${seccionActual === sec.id ? 'active' : ''}`} aria-expanded={desplegado === sec.id}
+                onClick={() => setDesplegado(desplegado === sec.id ? null : sec.id)}>
+                {sec.label}
+                {sec.items.some((i) => i.contador) && pendientes > 0 && <span className="punto" aria-label="Hay alertas sin revisar" />}
+                <ChevronDown aria-hidden="true" />
+              </button>
+              {desplegado === sec.id && <div className="nav-desplegable">{sec.items.map(enlace)}</div>}
+            </div>
+          ))}
+        </nav>
+        <nav className="ruta" aria-label="Ubicación">
+          {padre && <><span className="padre ruta-raiz">{padre}</span><span className="sep ruta-raiz" aria-hidden="true">/</span></>}
+          <strong>{actual ? (actual.titulo ?? actual.label) : 'Nexora Systems RH'}</strong>
+        </nav>
         <div className="topbar-der">
           {veAlertas && pendientes !== null && (
             <Link to="/alertas" className={`chip-alertas ${pendientes ? '' : 'limpio'}`}>
@@ -189,6 +216,16 @@ export default function Layout() {
         </div>
       </header>
 
+      {seccionActual && (
+        <nav className="subnav" aria-label={`Apartados de ${padre}`}>
+          {secciones.find((sec) => sec.id === seccionActual).items.map(({ to, label, contador }) => (
+            <NavLink key={to} to={to} end={to === '/empleados' || to === '/inventario'} className="subnav-item">
+              {label}{contador && pendientes > 0 && <span className="contador">{pendientes}</span>}
+            </NavLink>
+          ))}
+        </nav>
+      )}
+
       <main className="content">
         {aviso && (
           <div className="info-box closable">
@@ -200,12 +237,8 @@ export default function Layout() {
         <Outlet />
       </main>
 
-      <footer className="statusbar" aria-label="Estado de la sesión">
-        <SesionMonitor />
-        <span>rol <span className="on">{usuario.rol}</span></span>
-        {numEmpresas !== null && <span>{numEmpresas} empresa{numEmpresas === 1 ? '' : 's'}</span>}
-        <span>{hoy()}</span>
-      </footer>
+      {/* Solo se ve cuando la sesión está por cerrarse */}
+      <SesionMonitor />
     </div>
   );
 }
