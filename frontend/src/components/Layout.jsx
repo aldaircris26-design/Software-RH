@@ -17,7 +17,7 @@ const INVENTARIO = ['SUPER_ADMIN', 'ADMIN_EMPRESA', 'ALMACEN'];
 const DIRECCION = ['SUPER_ADMIN', 'ADMIN_EMPRESA'];
 const PERMISOS = ['SUPER_ADMIN', 'EMPLEADO', 'ALMACEN']; // la bandeja la decide el dueño; cada empleado ve las suyas
 
-// Secciones del menú: se despliegan al tocarlas y muestran sus apartados
+// Secciones del menú: se despliegan al tocarlas en el menú lateral y navegan directo en la barra superior
 const SECCIONES = [
   { id: 'rh', label: 'Recursos humanos', icono: HeartHandshake, items: [
     { to: '/empleados', label: 'Empleados', icono: Users, roles: STAFF },
@@ -47,7 +47,7 @@ const coincide = (pathname, to) => pathname === to || pathname.startsWith(`${to}
 const iniciales = (nombre = '') => nombre.split(' ').slice(0, 2).map((p) => p[0]).join('').toUpperCase();
 
 export default function Layout() {
-  const { usuario, empresas, salir, puede, aviso, setAviso } = useAuth();
+  const { usuario, salir, puede, aviso, setAviso } = useAuth();
   const { pathname } = useLocation();
   const [pendientes, setPendientes] = useState(null);
   const esEmpleado = usuario.rol === 'EMPLEADO';
@@ -75,7 +75,7 @@ export default function Layout() {
     return () => obs.disconnect();
   }, []);
 
-  // Accesos sueltos arriba; el resto en secciones desplegables
+  // Accesos sueltos arriba; el resto en secciones
   // Mismo menú para todos los roles: cada quien ve solo las secciones y apartados que le tocan
   const sueltos = puede(...STAFF) ? [{ to: '/panel', label: 'Panel', icono: LayoutDashboard }] : [];
   const miEspacio = {
@@ -90,22 +90,13 @@ export default function Layout() {
     .filter((sec) => sec.items.length);
   const todos = [...sueltos, ...secciones.flatMap((sec) => sec.items)];
 
-  // Secciones abiertas: la del apartado actual siempre se abre; el resto se recuerda en este navegador
+  // Secciones abiertas (menú lateral): la del apartado actual siempre se abre; el resto se recuerda en este navegador
   const [abiertas, setAbiertas] = useState(() => {
     try { return new Set(JSON.parse(localStorage.getItem('nexora_menu') ?? '[]')); } catch { return new Set(); }
   });
   const [menuMovil, setMenuMovil] = useState(false);
-  // Menú superior (diseño con barra arriba): qué sección tiene abierta su lista
-  const [desplegado, setDesplegado] = useState(null);
-  useEffect(() => {
-    if (!desplegado) return undefined;
-    const fuera = (ev) => { if (!ev.target.closest?.('.nav-secciones')) setDesplegado(null); };
-    const tecla = (ev) => ev.key === 'Escape' && setDesplegado(null);
-    document.addEventListener('mousedown', fuera);
-    document.addEventListener('keydown', tecla);
-    return () => { document.removeEventListener('mousedown', fuera); document.removeEventListener('keydown', tecla); };
-  }, [desplegado]);
-  // En computadora el menú se puede esconder y dejar solo los íconos
+
+  // En computadora el menú lateral se puede esconder y dejar solo los íconos
   const [corto, setCorto] = useState(() => { try { return localStorage.getItem('nexora_menu_corto') === '1'; } catch { return false; } });
   useEffect(() => { try { localStorage.setItem('nexora_menu_corto', corto ? '1' : '0'); } catch { /* sin almacenamiento */ } }, [corto]);
   const esMovil = () => window.matchMedia('(max-width: 860px)').matches;
@@ -118,7 +109,6 @@ export default function Layout() {
   const seccionActual = secciones.find((sec) => sec.items.some((i) => coincide(pathname, i.to)))?.id;
   useEffect(() => {
     setMenuMovil(false);
-    setDesplegado(null);
     if (seccionActual && !abiertas.has(seccionActual)) setAbiertas((a) => new Set([...a, seccionActual]));
   }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { try { localStorage.setItem('nexora_menu', JSON.stringify([...abiertas])); } catch { /* sin almacenamiento */ } }, [abiertas]);
@@ -180,15 +170,14 @@ export default function Layout() {
         <nav className="nav-secciones" aria-label="Secciones">
           {sueltos.map(({ to, label }) => <NavLink key={to} to={to} className="nav-sec">{label}</NavLink>)}
           {secciones.map((sec) => (
-            <div key={sec.id} className="nav-sec-grupo">
-              <button type="button" className={`nav-sec ${seccionActual === sec.id ? 'active' : ''}`} aria-expanded={desplegado === sec.id}
-                onClick={() => setDesplegado(desplegado === sec.id ? null : sec.id)}>
-                {sec.label}
-                {sec.items.some((i) => i.contador) && pendientes > 0 && <span className="punto" aria-label="Hay alertas sin revisar" />}
-                <ChevronDown aria-hidden="true" />
-              </button>
-              {desplegado === sec.id && <div className="nav-desplegable">{sec.items.map(enlace)}</div>}
-            </div>
+            <NavLink
+              key={sec.id}
+              to={sec.items[0].to}
+              className={`nav-sec ${seccionActual === sec.id ? 'active' : ''}`}
+            >
+              {sec.label}
+              {sec.items.some((i) => i.contador) && pendientes > 0 && <span className="punto" aria-label="Hay alertas sin revisar" />}
+            </NavLink>
           ))}
         </nav>
         <nav className="ruta" aria-label="Ubicación">
